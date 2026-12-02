@@ -26,7 +26,7 @@ Color get divider => store.light ? const Color(0xFFE9EDEB) : const Color(0xFF1F2
 Color get rowLine => store.light ? const Color(0xFFEEF1EF) : const Color(0xFF1B201D);
 Color get headerBg => store.light ? const Color(0xFFE2F1E8) : const Color(0xFF13261B);
 Color get navBg => store.light ? const Color(0xFFFFFFFF) : const Color(0xFF121614);
-Color get navLine => store.light ? const Color(0xFFE1E6E3) : navLine;
+Color get navLine => store.light ? const Color(0xFFE1E6E3) : const Color(0xFF222826);
 const green = Color(0xFF157A41);
 Color get greenL => store.light ? const Color(0xFF16924C) : const Color(0xFF3DD17A);
 Color get greenBorder => store.light ? const Color(0xFF9FD3B4) : const Color(0xFF2E5A40);
@@ -44,7 +44,7 @@ const subBlue = Color(0xFF60A5FA);
 const lossRed = Color(0xFFB91C1C);
 
 const api = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const appVersion = '2.7.0';
+const appVersion = '2.7.1';
 
 // ----- أسماء الإحصائيات -----
 const statNames = {
