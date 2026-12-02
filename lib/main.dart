@@ -44,7 +44,7 @@ const subBlue = Color(0xFF60A5FA);
 const lossRed = Color(0xFFB91C1C);
 
 const api = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const appVersion = '2.7.1';
+const appVersion = '2.9.0';
 
 // ----- أسماء الإحصائيات -----
 const statNames = {
@@ -236,8 +236,15 @@ class _AppState extends State<App> {
     try {
       final fig = GoogleFonts.figtree().fontFamily;
       final ar = GoogleFonts.notoSansArabic().fontFamily;
-      tt = (isEn ? GoogleFonts.figtreeTextTheme(base.textTheme) : GoogleFonts.notoSansArabicTextTheme(base.textTheme))
-          .apply(bodyColor: txt, displayColor: txt, fontFamilyFallback: [if (isEn && ar != null) ar, if (!isEn && fig != null) fig]);
+      if (store.font == 'najaf') {
+        // خط Najaf Sans (ملفاته بالمستودع) ولو حرف ما موجود بيه ياخذ من Noto Sans Arabic
+        tt = base.textTheme.apply(fontFamily: 'Najaf Sans', fontFamilyFallback: [if (ar != null) ar], bodyColor: txt, displayColor: txt);
+      } else if (store.font != 'noto' && appFonts.any((f) => f[0] == store.font)) {
+        tt = GoogleFonts.getTextTheme(store.font, base.textTheme).apply(bodyColor: txt, displayColor: txt, fontFamilyFallback: [if (ar != null) ar]);
+      } else {
+        tt = (isEn ? GoogleFonts.figtreeTextTheme(base.textTheme) : GoogleFonts.notoSansArabicTextTheme(base.textTheme))
+            .apply(bodyColor: txt, displayColor: txt, fontFamilyFallback: [if (isEn && ar != null) ar, if (!isEn && fig != null) fig]);
+      }
     } catch (_) {
       tt = base.textTheme;
     }
@@ -452,6 +459,7 @@ class Store extends ChangeNotifier {
   Set<String> lineupDone = {};
   bool translate = true;
   bool sounds = true;
+  String font = 'najaf'; // najaf أو noto
   bool myLeagues = true; // نتائجي تشمل البطولات المفضلة
   int startTab = 2;
   int? requestedTab;
@@ -498,6 +506,7 @@ class Store extends ChangeNotifier {
       collapsedL = (_p!.getStringList('collapsedL') ?? []).toSet();
       translate = _p!.getBool('translate') ?? true;
       sounds = _p!.getBool('sounds') ?? true;
+      font = _p!.getString('font') ?? 'najaf';
       final ma = jsonDecode(_p!.getString('matchAlerts') ?? '{}') as Map;
       matchAlerts = {for (final e in ma.entries) '${e.key}': List<String>.from(e.value as List)};
       myLeagues = _p!.getBool('myLeagues') ?? true;
@@ -696,6 +705,12 @@ class Store extends ChangeNotifier {
     light = v;
     notifyListeners();
     _put('light', v);
+  }
+
+  void setFontName(String v) {
+    font = v;
+    notifyListeners();
+    _put('font', v);
   }
 
   void setSounds(bool v) {
@@ -1132,6 +1147,110 @@ Widget avatarCircle(double size) => Container(
           : Icon(Icons.person_outline, size: size * .62, color: gray),
     );
 
+// الخطوط المتاحة للمستخدم: [المفتاح/اسم الخط, الوصف]
+const appFonts = <List<String>>[
+  ['najaf', 'Najaf Sans', 'خط هدف الخاص'],
+  ['noto', 'Noto Sans Arabic', 'هادئ ومريح، مثل خط أندرويد'],
+  ['Cairo', 'Cairo', 'عصري وواضح'],
+  ['Tajawal', 'Tajawal', 'نحيف وأنيق'],
+  ['Almarai', 'Almarai', 'مرتب وسهل القراءة'],
+  ['IBM Plex Sans Arabic', 'IBM Plex Sans Arabic', 'رسمي ومتوازن'],
+  ['Readex Pro', 'Readex Pro', 'هندسي ودائري'],
+  ['Rubik', 'Rubik', 'ناعم ومدوّر'],
+  ['Changa', 'Changa', 'رياضي وعريض'],
+];
+
+String fontLabelOf(String k) {
+  for (final f in appFonts) {
+    if (f[0] == k) return f[1];
+  }
+  return k;
+}
+
+TextStyle fontPreview(String k, double size) {
+  if (k == 'najaf') return TextStyle(fontFamily: 'Najaf Sans', fontSize: size);
+  try {
+    return GoogleFonts.getFont(k == 'noto' ? 'Noto Sans Arabic' : k, fontSize: size);
+  } catch (_) {
+    return TextStyle(fontSize: size);
+  }
+}
+
+class FontPickerPage extends StatefulWidget {
+  FontPickerPage({super.key});
+  @override
+  State<FontPickerPage> createState() => _FontPickerPageState();
+}
+
+class _FontPickerPageState extends StoreState<FontPickerPage> {
+  @override
+  Widget build(BuildContext context) {
+    final s = store;
+    final sizes = [[0.9, t('صغير', 'Small')], [1.0, t('متوسط', 'Medium')], [1.15, t('كبير', 'Large')], [1.3, t('كبير جداً', 'Extra large')]];
+    return Scaffold(
+      body: SafeArea(
+        child: Column(children: [
+          pageTop(context, t('الخط', 'Font')),
+          Expanded(
+            child: ListView(padding: EdgeInsets.only(bottom: 20), children: [
+              settingsLabel(t('حجم الخط', 'Font size')),
+              Padding(
+                padding: EdgeInsets.fromLTRB(12, 0, 12, 14),
+                child: Row(children: [
+                  for (final z in sizes)
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => s.setFont(z[0] as double),
+                        child: Container(
+                          margin: EdgeInsets.symmetric(horizontal: 3),
+                          padding: EdgeInsets.symmetric(vertical: 10),
+                          decoration: BoxDecoration(color: s.fontScale == z[0] ? green : card, borderRadius: BorderRadius.circular(12)),
+                          child: Column(children: [
+                            Text('أ', textScaler: TextScaler.noScaling, style: TextStyle(fontSize: 14 * (z[0] as double), color: s.fontScale == z[0] ? Colors.white : txt)),
+                            Text(z[1] as String, textScaler: TextScaler.noScaling, style: TextStyle(fontSize: 11, color: s.fontScale == z[0] ? Colors.white : mute)),
+                          ]),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
+              settingsLabel(t('نوع الخط', 'Font')),
+              for (final f in appFonts)
+                GestureDetector(
+                  onTap: () => s.setFontName(f[0]),
+                  child: Container(
+                    margin: EdgeInsets.fromLTRB(12, 0, 12, 10),
+                    padding: EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: card,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: s.font == f[0] ? greenL : Colors.transparent, width: 2),
+                    ),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Row(children: [
+                            Text(f[1], style: fontPreview(f[0], 15).copyWith(fontWeight: FontWeight.w600, color: txt)),
+                            SizedBox(width: 8),
+                            Flexible(child: Text(f[2], maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: mute))),
+                          ]),
+                          SizedBox(height: 6),
+                          Text('ريال مدريد 2 - 1 برشلونة · 21:45', style: fontPreview(f[0], 17).copyWith(color: txt)),
+                          Text('Real Madrid 2 - 1 Barcelona', style: fontPreview(f[0], 13).copyWith(color: gray)),
+                        ]),
+                      ),
+                      Icon(s.font == f[0] ? Icons.check_circle : Icons.circle_outlined, color: s.font == f[0] ? greenL : faint),
+                    ]),
+                  ),
+                ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 // صفحة فيها ستور مع تحديث تلقائي
 abstract class StoreState<T extends StatefulWidget> extends State<T> {
   @override
@@ -1300,6 +1419,7 @@ class _SettingsPageState extends StoreState<SettingsPage> {
                 if (!s.light)
                 settingsItem(Icons.palette_outlined, t('تغيير لون الخلفية', 'Background colour'), bgName(),
                     () => pickOption<String>(context, t('لون الخلفية', 'Background'), [for (final b in bgOptions) [b[0], isEn ? b[2] : b[1]]], s.bgChoice, s.setBg)),
+                settingsItem(Icons.font_download_outlined, t('نوع الخط', 'Font'), fontLabelOf(s.font), () => open(FontPickerPage())),
                 settingsItem(Icons.text_fields, t('حجم الخط', 'Font size'), fontLabel,
                     () => pickOption<double>(context, t('حجم الخط', 'Font size'), [[0.9, t('صغير', 'Small')], [1.0, t('متوسط', 'Medium')], [1.15, t('كبير', 'Large')]], s.fontScale, s.setFont)),
                 settingsItem(Icons.star_outline_rounded, t('نتائجي', 'My scores'), s.myLeagues ? t('فرقي + بطولاتي', 'Teams + leagues') : t('فرقي فقط', 'Teams only'),
