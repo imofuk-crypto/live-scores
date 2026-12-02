@@ -1,7 +1,7 @@
 name: live_scores
 description: هدف - نتائج مباريات مباشرة
 publish_to: 'none'
-version: 2.7.1+12
+version: 2.9.0+14
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -25,6 +25,14 @@ flutter:
   uses-material-design: true
   assets:
     - icon.png
+  fonts:
+    - family: Najaf Sans
+      fonts:
+        - asset: NajafSans-Regular.ttf
+        - asset: NajafSans-SemiBold.ttf
+          weight: 600
+        - asset: NajafSans-Bold.ttf
+          weight: 700
 
 flutter_launcher_icons:
   android: true
