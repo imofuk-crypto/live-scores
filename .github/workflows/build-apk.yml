@@ -56,6 +56,13 @@ jobs:
           fi
           tail -5 $R
 
+      - name: Notification sounds
+        run: |
+          mkdir -p android/app/src/main/res/raw
+          cp snd_*.wav android/app/src/main/res/raw/ 2>/dev/null || cp sounds/snd_*.wav android/app/src/main/res/raw/ 2>/dev/null || echo "no sounds found"
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/snd_*" />\n' > android/app/src/main/res/raw/keep.xml
+          ls -la android/app/src/main/res/raw
+
       - run: flutter pub get
 
       - name: App icon
