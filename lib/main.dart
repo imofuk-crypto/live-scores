@@ -1,22 +1,26 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show DartPluginRegistrant, FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:share_plus/share_plus.dart';
 
 // =====================================================================
 // تطبيق "هدف" — حسب تصميم الواجهات (النسخة 2)
 // =====================================================================
 
 // ----- الألوان -----
-Color get bg => store.light ? const Color(0xFFF4F6F5) : const Color(0xFF0E1110);
+Color get bg => store.light ? const Color(0xFFF4F6F5) : const Color(0xFF060807);
 Color get card => store.light ? const Color(0xFFFFFFFF) : const Color(0xFF151917);
 Color get card2 => store.light ? const Color(0xFFF7F9F8) : const Color(0xFF171B19);
 Color get chip => store.light ? const Color(0xFFEEF1EF) : const Color(0xFF1A1F1C);
@@ -44,7 +48,7 @@ const subBlue = Color(0xFF60A5FA);
 const lossRed = Color(0xFFB91C1C);
 
 const api = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const appVersion = '3.0.0';
+const appVersion = '3.1.0';
 
 // ----- أسماء الإحصائيات -----
 const statNames = {
@@ -354,7 +358,7 @@ String zoneLabel(int? tz) {
 }
 
 const bgOptions = <List<dynamic>>[
-  ['green', 'أخضر داكن (الافتراضي)', 'Dark green (default)', 0xFF0E1110],
+  ['green', 'أسود مخضر (الافتراضي)', 'Green black (default)', 0xFF060807],
   ['black', 'أسود', 'Black', 0xFF000000],
   ['gray', 'رمادي داكن', 'Dark gray', 0xFF17191B],
   ['navy', 'كحلي', 'Navy', 0xFF0B1220],
@@ -384,10 +388,12 @@ class Notifier {
   static bool _ready = false;
   static int _id = 1;
 
-  static Future<void> init() async {
+  static Future<void> init({bool ask = true}) async {
     try {
       await _p.initialize(InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')));
-      await _p.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
+      final an = _p.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      if (ask) await an?.requestNotificationsPermission();
+      await an?.createNotificationChannel(AndroidNotificationChannel('hadaf_bg', 'متابعة المباريات بالخلفية', description: 'إشعار ثابت حتى يقدر هدف يرسلك التنبيهات', importance: Importance.low, showBadge: false));
       _ready = true;
     } catch (_) {}
   }
@@ -408,7 +414,7 @@ class Notifier {
     final snd = store.sounds ? sounds[kind] : null;
     try {
       await _p.show(
-        _id++,
+        (DateTime.now().millisecondsSinceEpoch ~/ 1000) % 100000 + (_id++),
         title,
         body,
         NotificationDetails(
@@ -423,7 +429,7 @@ class Notifier {
       // إذا الصوت ما موجود، نرسل بالصوت العادي
       if (snd != null) {
         try {
-          await _p.show(_id++, title, body,
+          await _p.show((DateTime.now().millisecondsSinceEpoch ~/ 1000) % 100000 + (_id++), title, body,
               NotificationDetails(android: AndroidNotificationDetails('match_events', 'أحداث المباريات', importance: Importance.high, priority: Priority.high)));
         } catch (_) {}
       }
@@ -459,6 +465,7 @@ class Store extends ChangeNotifier {
   Set<String> lineupDone = {};
   bool translate = true;
   bool sounds = true;
+  bool bgAlerts = true; // التنبيهات والتطبيق مسدود
   String font = 'najaf'; // najaf أو noto
   bool myLeagues = true; // نتائجي تشمل البطولات المفضلة
   int startTab = 2;
@@ -492,39 +499,45 @@ class Store extends ChangeNotifier {
   Future<void> init() async {
     try {
       _p = await SharedPreferences.getInstance();
-      follows = (_p!.getStringList('favs') ?? []).toSet();
-      hidden = (_p!.getStringList('hidden') ?? []).toSet();
-      lang = _p!.getString('lang') ?? 'ar';
-      fontScale = _p!.getDouble('font') ?? 1.0;
-      notify = _p!.getBool('notify') ?? true;
-      teams = Map<String, dynamic>.from(jsonDecode(_p!.getString('teams') ?? '{}') as Map);
-      final z = _p!.getInt('tz') ?? -9999;
-      tz = z == -9999 ? null : z;
-      nprefs.addAll(Map<String, bool>.from(jsonDecode(_p!.getString('nprefs') ?? '{}') as Map));
-      bgChoice = _p!.getString('bg') ?? 'green';
-      light = _p!.getBool('light') ?? false;
-      collapsedL = (_p!.getStringList('collapsedL') ?? []).toSet();
-      translate = _p!.getBool('translate') ?? true;
-      sounds = _p!.getBool('sounds') ?? true;
-      font = _p!.getString('font') ?? 'najaf';
-      final ma = jsonDecode(_p!.getString('matchAlerts') ?? '{}') as Map;
-      matchAlerts = {for (final e in ma.entries) '${e.key}': List<String>.from(e.value as List)};
-      myLeagues = _p!.getBool('myLeagues') ?? true;
-      startTab = _p!.getInt('startTab') ?? 2;
-      newsLeagues = _p!.getStringList('newsLeagues') ?? newsLeagues;
-      showOdds = _p!.getBool('odds') ?? true;
-      newsOff = (_p!.getStringList('newsOff') ?? []).toSet();
-      userName = _p!.getString('userName') ?? '';
-      final av = _p!.getString('avatar');
-      if (av != null && av.isNotEmpty) avatar = base64Decode(av);
+      readPrefs(_p!);
     } catch (_) {}
     notifyListeners();
     await Notifier.init();
     await load();
+    BgService.sync();
     _timer = Timer.periodic(Duration(seconds: 30), (_) {
       _tick++;
       load(silent: true, onlyFirst: _tick % 6 != 0);
     });
+  }
+
+  void readPrefs(SharedPreferences p) {
+      follows = (p.getStringList('favs') ?? []).toSet();
+    hidden = (p.getStringList('hidden') ?? []).toSet();
+    lang = p.getString('lang') ?? 'ar';
+    fontScale = p.getDouble('font') ?? 1.0;
+    notify = p.getBool('notify') ?? true;
+    teams = Map<String, dynamic>.from(jsonDecode(p.getString('teams') ?? '{}') as Map);
+    final z = p.getInt('tz') ?? -9999;
+    tz = z == -9999 ? null : z;
+    nprefs.addAll(Map<String, bool>.from(jsonDecode(p.getString('nprefs') ?? '{}') as Map));
+    bgChoice = p.getString('bg') ?? 'green';
+    light = p.getBool('light') ?? false;
+    collapsedL = (p.getStringList('collapsedL') ?? []).toSet();
+    translate = p.getBool('translate') ?? true;
+    sounds = p.getBool('sounds') ?? true;
+    font = p.getString('font') ?? 'najaf';
+    final ma = jsonDecode(p.getString('matchAlerts') ?? '{}') as Map;
+    matchAlerts = {for (final e in ma.entries) '${e.key}': List<String>.from(e.value as List)};
+    myLeagues = p.getBool('myLeagues') ?? true;
+    startTab = p.getInt('startTab') ?? 2;
+    newsLeagues = p.getStringList('newsLeagues') ?? newsLeagues;
+    showOdds = p.getBool('odds') ?? true;
+    newsOff = (p.getStringList('newsOff') ?? []).toSet();
+    userName = p.getString('userName') ?? '';
+    final av = p.getString('avatar');
+    if (av != null && av.isNotEmpty) avatar = base64Decode(av);
+    bgAlerts = p.getBool('bgAlerts') ?? true;
   }
 
   DateTime dayDate(int o) {
@@ -549,7 +562,12 @@ class Store extends ChangeNotifier {
         final lgs = j['leagues'] as List?;
         if (lgs != null && lgs.isNotEmpty) {
           final logos = lgs.first['logos'] as List?;
-          if (logos != null && logos.isNotEmpty) lg = '${logos.first['href']}';
+          if (logos != null && logos.isNotEmpty) {
+            lg = '${logos.first['href']}';
+            for (final x in logos) {
+              if ('${x['rel']}'.contains('dark')) darkLogos[lg] = '${x['href']}';
+            }
+          }
         }
         if (lg != null) leagueLogos[l[0]] = lg;
         final evs = (j['events'] as List? ?? []).map((e) => Game(e, l[0])).toList();
@@ -665,12 +683,26 @@ class Store extends ChangeNotifier {
     } catch (_) {}
   }
 
+  static const alertKinds = ['kick', 'goal', 'red', 'pen', 'lineup', 'half', 'end'];
+
   Future<void> setNotify(bool v) async {
     notify = v;
+    for (final k in alertKinds) {
+      nprefs[k] = v;
+    }
     notifyListeners();
+    _put('nprefs', jsonEncode(nprefs));
     try {
       await _p?.setBool('notify', v);
     } catch (_) {}
+    BgService.sync();
+  }
+
+  void setBgAlerts(bool v) {
+    bgAlerts = v;
+    notifyListeners();
+    _put('bgAlerts', v);
+    BgService.sync();
   }
 
   Future<void> _put(String k, dynamic v) async {
@@ -697,8 +729,13 @@ class Store extends ChangeNotifier {
 
   void setNPref(String k, bool v) {
     nprefs[k] = v;
+    if (k != 'inapp') {
+      notify = alertKinds.any((x) => nprefs[x] != false);
+      _put('notify', notify);
+    }
     notifyListeners();
     _put('nprefs', jsonEncode(nprefs));
+    BgService.sync();
   }
 
   void setLight(bool v) {
@@ -734,13 +771,14 @@ class Store extends ChangeNotifier {
   }
 
   void setMatchAlerts(String id, List<String>? kinds) {
-    if (kinds == null) {
+    if (kinds == null || kinds.isEmpty) {
       matchAlerts.remove(id);
     } else {
       matchAlerts[id] = kinds;
     }
     notifyListeners();
     _put('matchAlerts', jsonEncode(matchAlerts));
+    BgService.sync();
   }
 
   void setBg(String v) {
@@ -816,7 +854,8 @@ class Store extends ChangeNotifier {
   }
 
   void _send(String title, String body, [String kind = '']) {
-    if (notify) Notifier.show(title, body, kind: kind);
+    // إذا خدمة الخلفية شغالة هي اللي ترسل إشعار الموبايل، حتى ما يتكرر
+    if (!BgService.running) Notifier.show(title, body, kind: kind);
     if (nprefs['inapp'] != false) {
       messengerKey.currentState?.showSnackBar(SnackBar(
         backgroundColor: headerBg,
@@ -830,7 +869,9 @@ class Store extends ChangeNotifier {
     }
   }
 
-  Future<void> _checkLineups() async {
+  // [النوع, العنوان, النص]
+  Future<List<List<String>>> lineupAlerts() async {
+    final out = <List<String>>[];
     final now = DateTime.now().toUtc();
     for (final g in todayGames) {
       if (!g.isPre || lineupDone.contains(g.id) || !_wants(g, 'lineup')) continue;
@@ -843,15 +884,15 @@ class Store extends ChangeNotifier {
         final starters = rs.fold<int>(0, (a, r) => a + ((r['roster'] as List?) ?? []).where((p) => p['starter'] == true).length);
         if (starters >= 20) {
           lineupDone.add(g.id);
-          _send(t('نزلت التشكيلة الرسمية 📋', 'Line-ups are out 📋'), '${g.homeName} - ${g.awayName}', 'lineup');
+          out.add(['lineup', t('نزلت التشكيلة الرسمية 📋', 'Line-ups are out 📋'), '${g.homeName} - ${g.awayName}']);
         }
       } catch (_) {}
     }
+    return out;
   }
 
-  void _checkEvents() {
-    if (day != 0) return;
-    if (_tick % 4 == 0) _checkLineups();
+  List<List<String>> eventAlerts() {
+    final out = <List<String>>[];
     for (final g in todayGames) {
       if (!alertGame(g) && !matchAlerts.containsKey(g.id)) continue;
       final det = (g.c['details'] as List?) ?? [];
@@ -867,20 +908,125 @@ class Store extends ChangeNotifier {
       final oReds = p.length > 4 ? int.tryParse(p[4]) ?? 0 : 0;
       final oPens = p.length > 5 ? int.tryParse(p[5]) ?? 0 : 0;
       final title = '${g.homeName} ${g.hsS} - ${g.asS} ${g.awayName}';
-      void _alert(String kind, String a, String b) {
-        if (_wants(g, kind)) _send(a, b, kind);
+      void add(String kind, String a, String b) {
+        if (_wants(g, kind)) out.add([kind, a, b]);
       }
 
-      if (pens > oPens) _alert('pen', t('ركلة جزاء! 🎯', 'Penalty! 🎯'), '$title  (${g.minute})');
-      if (oState == 'pre' && g.state == 'in') _alert('kick', t('بدأت المباراة ⚽', 'Kick-off ⚽'), '${g.homeName} - ${g.awayName}');
-      if ((g.hs ?? 0) > oh) _alert('goal', t('هدف لـ ${g.homeName}! ⚽', 'Goal for ${g.homeName}! ⚽'), '$title  (${g.minute})');
-      if ((g.as_ ?? 0) > oa) _alert('goal', t('هدف لـ ${g.awayName}! ⚽', 'Goal for ${g.awayName}! ⚽'), '$title  (${g.minute})');
-      if ((g.hs ?? 0) < oh || (g.as_ ?? 0) < oa) _alert('goal', t('إلغاء هدف', 'Goal cancelled'), title);
-      if (reds > oReds) _alert('red', t('بطاقة حمراء 🟥', 'Red card 🟥'), '$title  (${g.minute})');
-      if (oName != 'STATUS_HALFTIME' && g.isHalf) _alert('half', t('نهاية الشوط الأول', 'Half-time'), title);
-      if (oName == 'STATUS_HALFTIME' && g.state == 'in' && !g.isHalf) _alert('half', t('بداية الشوط الثاني', 'Second half'), title);
-      if (oState == 'in' && g.state == 'post') _alert('end', t('انتهت المباراة', 'Full-time'), title);
+      if (pens > oPens) add('pen', t('ركلة جزاء! 🎯', 'Penalty! 🎯'), '$title  (${g.minute})');
+      if (oState == 'pre' && g.state == 'in') add('kick', t('بدأت المباراة ⚽', 'Kick-off ⚽'), '${g.homeName} - ${g.awayName}');
+      if ((g.hs ?? 0) > oh) add('goal', t('هدف لـ ${g.homeName}! ⚽', 'Goal for ${g.homeName}! ⚽'), '$title  (${g.minute})');
+      if ((g.as_ ?? 0) > oa) add('goal', t('هدف لـ ${g.awayName}! ⚽', 'Goal for ${g.awayName}! ⚽'), '$title  (${g.minute})');
+      if ((g.hs ?? 0) < oh || (g.as_ ?? 0) < oa) add('goal', t('إلغاء هدف', 'Goal cancelled'), title);
+      if (reds > oReds) add('red', t('بطاقة حمراء 🟥', 'Red card 🟥'), '$title  (${g.minute})');
+      if (oName != 'STATUS_HALFTIME' && g.isHalf) add('half', t('نهاية الشوط الأول', 'Half-time'), title);
+      if (oName == 'STATUS_HALFTIME' && g.state == 'in' && !g.isHalf) add('half', t('بداية الشوط الثاني', 'Second half'), title);
+      if (oState == 'in' && g.state == 'post') add('end', t('انتهت المباراة', 'Full-time'), title);
     }
+    return out;
+  }
+
+  void _checkEvents() {
+    if (day != 0) return;
+    if (_tick % 4 == 0) {
+      lineupAlerts().then((l) {
+        for (final a in l) {
+          _send(a[1], a[2], a[0]);
+        }
+      });
+    }
+    for (final a in eventAlerts()) {
+      _send(a[1], a[2], a[0]);
+    }
+  }
+
+  bool get wantsAnyAlerts => matchAlerts.isNotEmpty || (alertKinds.any((k) => nprefs[k] != false) && follows.any((k) => !k.startsWith('L:')));
+}
+
+// =====================================================================
+// خدمة الخلفية: تتابع المباريات وترسل الإشعارات حتى والتطبيق مسدود
+// =====================================================================
+class BgService {
+  static bool running = false;
+
+  static Future<void> sync() async {
+    try {
+      final svc = FlutterBackgroundService();
+      if (!store.bgAlerts || !store.wantsAnyAlerts) {
+        if (await svc.isRunning()) svc.invoke('stop');
+        running = false;
+        return;
+      }
+      await svc.configure(
+        androidConfiguration: AndroidConfiguration(
+          onStart: bgMain,
+          autoStart: true,
+          autoStartOnBoot: true,
+          isForegroundMode: true,
+          notificationChannelId: 'hadaf_bg',
+          initialNotificationTitle: 'هدف',
+          initialNotificationContent: t('يتابع مبارياتك حتى توصلك التنبيهات', 'Watching your matches for alerts'),
+          foregroundServiceNotificationId: 7788,
+        ),
+        iosConfiguration: IosConfiguration(autoStart: false, onForeground: bgMain),
+      );
+      if (!await svc.isRunning()) await svc.startService();
+      running = true;
+    } catch (_) {
+      running = false;
+    }
+  }
+}
+
+@pragma('vm:entry-point')
+void bgMain(ServiceInstance service) async {
+  DartPluginRegistrant.ensureInitialized();
+  var alive = true;
+  service.on('stop').listen((_) {
+    alive = false;
+    service.stopSelf();
+  });
+  await Notifier.init(ask: false);
+  final watch = <String>{}; // البطولات اللي بيها مباريات تهمني اليوم
+  var tick = 0;
+  var lastDay = '';
+  while (alive) {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.reload();
+      store.readPrefs(p);
+      final today = ymd(store.dayDate(0));
+      if (today != lastDay) {
+        watch.clear();
+        store.lineupDone.clear();
+        lastDay = today;
+      }
+      // كل 10 دقايق نعيد بناء قائمة البطولات المهمة
+      if (tick % 20 == 0) {
+        final all = await store._fetchDay(0);
+        watch
+          ..clear()
+          ..addAll(all.where((l) => l.matches.any((g) => store.alertGame(g) || store.matchAlerts.containsKey(g.id))).map((l) => l.id));
+        store.days[0].leagues = all.where((l) => watch.contains(l.id)).toList();
+      } else if (watch.isNotEmpty) {
+        final ls = await Future.wait(watch.map((id) async {
+          try {
+            final j = await getJson('$api$id/scoreboard?dates=$today');
+            return League(id, null, ((j['events'] as List?) ?? []).map((e) => Game(e, id)).toList());
+          } catch (_) {
+            return null;
+          }
+        }));
+        final ok = ls.whereType<League>().toList();
+        if (ok.isNotEmpty) store.days[0].leagues = ok;
+      }
+      final alerts = store.eventAlerts();
+      if (tick % 4 == 0) alerts.addAll(await store.lineupAlerts());
+      for (final a in alerts) {
+        await Notifier.show(a[1], a[2], kind: a[0]);
+      }
+    } catch (_) {}
+    tick++;
+    await Future.delayed(Duration(seconds: 30));
   }
 }
 
@@ -919,7 +1065,20 @@ Widget teamLogo(dynamic t, double size) {
   return logo('${t['team']?['logo'] ?? ''}', size, fallback: n.isEmpty ? '' : n.substring(0, 1));
 }
 
-Widget leagueBadge(String? url, double size, {double radius = 8}) => Container(
+// شعار هدف بدون خلفية (أبيض للداكن، غامق للفاتح)
+Widget appLogo(double size) => Image.asset(store.light ? 'logo_t_dark.png' : 'logo_t.png', width: size, height: size, fit: BoxFit.contain,
+    errorBuilder: (_, __, ___) => Icon(Icons.sports_soccer, size: size * .7, color: greenL));
+
+// شعارات البطولات: نسخة للخلفية الغامقة إذا موجودة
+final Map<String, String> darkLogos = {};
+
+Widget leagueBadge(String? url, double size, {double radius = 8}) => SizedBox(
+      width: size,
+      height: size,
+      child: logo(store.light ? url : (darkLogos[url] ?? url), size),
+    );
+
+Widget leagueBadgeOld(String? url, double size, {double radius = 8}) => Container(
       width: size,
       height: size,
       padding: EdgeInsets.all(size * .14),
@@ -1073,7 +1232,7 @@ class _ShellState extends State<Shell> {
                   SizedBox(width: 10),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(9),
-                    child: Image.asset('icon.png', width: 34, height: 34, errorBuilder: (_, __, ___) => Container(width: 34, height: 34, color: green, child: Icon(Icons.sports_soccer, size: 20))),
+                    child: appLogo(40),
                   ),
                   Spacer(),
                 ]),
@@ -1472,10 +1631,7 @@ class _NotifySettingsPageState extends StoreState<NotifySettingsPage> {
   Widget build(BuildContext context) {
     final s = store;
     final on = s.notify;
-    Widget sw(IconData i, String k, String l, {bool last = false}) => Opacity(
-          opacity: on ? 1 : .45,
-          child: settingsSwitch(i, l, s.nprefs[k] != false, on ? (v) => s.setNPref(k, v) : (_) {}, last: last),
-        );
+    Widget sw(IconData i, String k, String l, {bool last = false}) => settingsSwitch(i, l, s.nprefs[k] != false, (v) => s.setNPref(k, v), last: last);
     return Scaffold(
       body: SafeArea(
         child: Column(children: [
@@ -1483,8 +1639,10 @@ class _NotifySettingsPageState extends StoreState<NotifySettingsPage> {
           Expanded(
             child: ListView(children: [
               settingsGroup([
-                settingsSwitch(Icons.notifications_active_outlined, t('تفعيل الإشعارات', 'Enable notifications'), on, s.setNotify,
-                    sub: t('للمباريات المنجّمة والفرق اللي تتابعها', 'For starred matches and followed teams'), last: true),
+                settingsSwitch(Icons.notifications_active_outlined, t('كل الإشعارات', 'All notifications'), on, s.setNotify,
+                    sub: t('تشغيل أو إطفاء الكل مرة وحدة. وتكدر تشغّل كل نوع لوحده تحت', 'Turn all on or off; you can still pick each type below')),
+                settingsSwitch(Icons.phonelink_ring_outlined, t('التنبيهات والتطبيق مسدود', 'Alerts when the app is closed'), s.bgAlerts, s.setBgAlerts,
+                    sub: t('يطلع إشعار ثابت صغير "هدف يتابع مبارياتك" حتى توصلك التنبيهات', 'Shows a small ongoing notification so alerts keep coming'), last: true),
               ]),
               settingsLabel(t('شنو يوصلك', 'Alert me about')),
               settingsGroup([
@@ -1519,8 +1677,8 @@ class _NotifySettingsPageState extends StoreState<NotifySettingsPage> {
               Padding(
                 padding: EdgeInsets.fromLTRB(24, 0, 24, 16),
                 child: Text(
-                  t('ملاحظة: الإشعارات توصل والتطبيق مفتوح أو بالخلفية. إذا سديته نهائياً من قائمة التطبيقات ما توصل.',
-                      'Note: alerts arrive while the app is open or in the background, not after it is force-closed.'),
+                  t('حتى توصلك التنبيهات والتطبيق مسدود، خلي "التنبيهات والتطبيق مسدود" شغال. وإذا موبايلك يسكّر التطبيقات لتوفير البطارية، روح لإعدادات الموبايل ← التطبيقات ← هدف ← البطارية واختار "بدون قيود".',
+                      'To get alerts when the app is closed keep "Alerts when the app is closed" on. If your phone kills apps to save battery, set Hadaf to "Unrestricted" in battery settings.'),
                   style: TextStyle(fontSize: 12, color: mute, height: 1.6),
                 ),
               ),
@@ -1934,6 +2092,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
         padding: EdgeInsets.fromLTRB(16, 12, 16, 10),
         child: Column(children: [
           Text.rich(
+            textAlign: TextAlign.center,
             TextSpan(children: [
               TextSpan(text: s.dayLabel(d.offset), style: TextStyle(fontWeight: FontWeight.w500)),
               TextSpan(text: '  (${t('$count مباريات', '$count matches')})', style: TextStyle(color: mute)),
@@ -1996,7 +2155,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
             SizedBox(width: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(9),
-              child: Image.asset('icon.png', width: 34, height: 34, errorBuilder: (_, __, ___) => Container(width: 34, height: 34, color: green, child: Icon(Icons.sports_soccer, size: 20))),
+              child: appLogo(40),
             ),
             Spacer(),
             // زر مباشر (مفتاح)
@@ -2126,20 +2285,23 @@ class _MatchesScreenState extends State<MatchesScreen> {
           onLongPress: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LeaguePage(id: l.id))),
           child: Container(
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(border: closed ? null : Border(bottom: BorderSide(color: divider))),
+            decoration: BoxDecoration(
+              color: store.light ? Color(0xFFE4E9E6) : Color(0xFF0C100E),
+              border: closed ? null : Border(bottom: BorderSide(color: divider)),
+            ),
             child: Row(children: [
-              leagueBadge(l.logo, 22, radius: 6),
+              leagueBadge(l.logo, 26),
               SizedBox(width: 10),
               Expanded(
                 child: Builder(
                   builder: (_) => Text.rich(
                     TextSpan(children: [
-                      TextSpan(text: l.name, style: TextStyle(fontWeight: FontWeight.w500)),
-                      TextSpan(text: ' (${l.area})', style: TextStyle(color: mute2)),
+                      TextSpan(text: l.name, style: TextStyle(fontWeight: FontWeight.w700, color: txt)),
+                      TextSpan(text: '  ${l.area}', style: TextStyle(color: mute2, fontSize: 12, fontWeight: FontWeight.w400)),
                     ]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13.5),
+                    style: TextStyle(fontSize: 14.5),
                   ),
                 ),
               ),
@@ -4661,20 +4823,17 @@ class _MatchPageState extends State<MatchPage> {
           ss(() {});
         }
 
-        Widget k(IconData i, String key, String l) => Opacity(
-              opacity: on == null ? .45 : 1,
-              child: settingsSwitch(i, l, on?.contains(key) ?? false, (v) {
-                if (on == null) return;
-                set(v ? [...on, key] : on.where((x) => x != key).toList());
-              }),
-            );
+        Widget k(IconData i, String key, String l) => settingsSwitch(i, l, on?.contains(key) ?? false, (v) {
+              final cur = on ?? <String>[];
+              set(v ? [...cur.where((x) => x != key), key] : cur.where((x) => x != key).toList());
+            });
         return Directionality(
           textDirection: isEn ? TextDirection.ltr : TextDirection.rtl,
           child: SafeArea(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Padding(padding: EdgeInsets.all(14), child: Text('${m.homeName} - ${m.awayName}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500))),
               settingsSwitch(Icons.notifications_active_outlined, t('تنبيهات هذي المباراة', 'Alerts for this match'), on != null,
-                  (v) => set(v ? ['goal', 'lineup', 'pen', 'red', 'kick', 'end'] : null)),
+                  (v) => set(v ? ['goal', 'lineup', 'pen', 'red', 'kick', 'half', 'end'] : null)),
               k(Icons.sports_soccer, 'goal', t('الأهداف', 'Goals')),
               k(Icons.groups_outlined, 'lineup', t('نزول التشكيلة الرسمية', 'Official line-ups')),
               k(Icons.adjust, 'pen', t('ركلة جزاء', 'Penalty')),
@@ -4688,6 +4847,257 @@ class _MatchPageState extends State<MatchPage> {
         );
       }),
     );
+  }
+
+  // ----- متتبع المباراة المباشر (آخر حدث على الملعب) -----
+  Map<String, dynamic>? lastPlay() {
+    final cs = (sm?['commentary'] as List?) ?? [];
+    if (cs.isEmpty) return null;
+    dynamic c = cs.last;
+    var best = -1;
+    for (final x in cs) {
+      final q = int.tryParse('${x['sequence'] ?? ''}') ?? -1;
+      if (q >= best) {
+        best = q;
+        c = x;
+      }
+    }
+    final text = '${c['text'] ?? ''}';
+    final type = '${c['play']?['type']?['text'] ?? text.split(RegExp(r'[,.!]')).first}';
+    final side = sideOf(c['play']?['team'], text);
+    return {'type': type, 'text': text, 'home': side, 'min': '${c['time']?['displayValue'] ?? ''}', 'seq': best};
+  }
+
+  // true = صاحب الأرض، false = الضيف، null = ما معروف
+  bool? sideOf(dynamic team, String text) {
+    final tid = team is Map ? '${team['id'] ?? ''}' : '';
+    if (tid.isNotEmpty && tid != 'null') return tid == homeId;
+    final tn = team is Map ? '${team['displayName'] ?? ''}'.toLowerCase() : '';
+    List<String> names(dynamic tm) => [
+          '${tm['team']?['displayName'] ?? ''}',
+          '${tm['team']?['shortDisplayName'] ?? ''}',
+          '${tm['team']?['name'] ?? ''}',
+        ].map((x) => x.toLowerCase()).where((x) => x.isNotEmpty && x != 'null').toList();
+    final hn = names(m.home), an = names(m.away);
+    final src = tn.isNotEmpty ? tn : text.toLowerCase();
+    var hi = 1 << 30, ai = 1 << 30;
+    for (final x in hn) {
+      final i = src.indexOf(x);
+      if (i >= 0 && i < hi) hi = i;
+    }
+    for (final x in an) {
+      final i = src.indexOf(x);
+      if (i >= 0 && i < ai) ai = i;
+    }
+    if (hi == 1 << 30 && ai == 1 << 30) return null;
+    return hi <= ai;
+  }
+
+  static const playNames = {
+    'corner': ['ركنية', 'Corner'],
+    'throw': ['رمية تماس', 'Throw-in'],
+    'goal kick': ['ركلة مرمى', 'Goal kick'],
+    'foul': ['خطأ', 'Foul'],
+    'free kick': ['ركلة حرة', 'Free kick'],
+    'offside': ['تسلل', 'Offside'],
+    'attempt': ['محاولة على المرمى', 'Attempt'],
+    'shot': ['تسديدة', 'Shot'],
+    'save': ['تصدي', 'Save'],
+    'goal': ['هدف!', 'Goal!'],
+    'substitution': ['تبديل', 'Substitution'],
+    'yellow': ['بطاقة صفراء', 'Yellow card'],
+    'red': ['بطاقة حمراء', 'Red card'],
+    'penalty': ['ركلة جزاء', 'Penalty'],
+    'hand': ['لمسة يد', 'Handball'],
+    'kick off': ['ضربة البداية', 'Kick-off'],
+    'delay': ['توقف اللعب', 'Delay'],
+  };
+
+  Widget trackerCard() {
+    if (state != 'in') return SizedBox();
+    final ev = lastPlay();
+    final lt = '${ev?['type'] ?? ''} ${ev?['text'] ?? ''}'.toLowerCase();
+    String label = '';
+    for (final e in playNames.entries) {
+      if (lt.contains(e.key)) {
+        label = isEn ? e.value[1] : e.value[0];
+        break;
+      }
+    }
+    if (label.isEmpty) label = '${ev?['type'] ?? ''}';
+    final home = ev?['home'] as bool?;
+    double att(double x) => home == false ? 1 - x : x;
+    final seq = (ev?['seq'] as int?) ?? 0;
+    final side = seq.isEven ? .04 : .96;
+    double l = .5, w = .5;
+    if (lt.contains('corner')) {
+      l = att(.985);
+      w = side;
+    } else if (lt.contains('throw')) {
+      l = att(.6);
+      w = side < .5 ? .01 : .99;
+    } else if (lt.contains('goal kick')) {
+      l = att(.05);
+    } else if (lt.contains('offside')) {
+      l = att(.78);
+      w = .4;
+    } else if (lt.contains('foul') || lt.contains('free kick')) {
+      l = att(.64);
+      w = .38;
+    } else if (lt.contains('goal!') || lt.startsWith('goal')) {
+      l = att(.995);
+    } else if (lt.contains('penalty')) {
+      l = att(.895);
+    } else if (lt.contains('attempt') || lt.contains('shot') || lt.contains('save') || lt.contains('blocked')) {
+      l = att(.88);
+      w = .46;
+    }
+    final teamName_ = home == null ? '' : home ? m.homeName : m.awayName;
+    final bubble = home == null ? Color(0xFF455A64) : home ? Color(0xFF2E7D32) : Color(0xFFE5484D);
+    return boxCard(
+      margin: EdgeInsets.fromLTRB(12, 0, 12, 12),
+      child: Column(children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(14, 12, 14, 8),
+          child: Row(children: [
+            Text(t('متتبع المباراة المباشر', 'Live match tracker'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+            Spacer(),
+            Icon(Icons.timer_outlined, size: 16, color: mute),
+            SizedBox(width: 4),
+            Text(clockText(), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: liveT, fontFeatures: [FontFeature.tabularFigures()])),
+          ]),
+        ),
+        SizedBox(
+          height: 190,
+          child: LayoutBuilder(builder: (c, cons) {
+            final size = Size(cons.maxWidth, 190);
+            final o = Pitch3D.proj(l, w, size, horizontal: true);
+            return Stack(clipBehavior: Clip.none, children: [
+              Positioned.fill(child: CustomPaint(painter: Pitch3D(horizontal: true))),
+              Positioned.fill(child: Center(child: Opacity(opacity: .22, child: appLogo(70)))),
+              // أسماء الفريقين على جهة مرماهم
+              Positioned(left: 14, bottom: 8, child: Text(m.homeName, style: TextStyle(fontSize: 11, color: Colors.white70, fontWeight: FontWeight.w600))),
+              Positioned(right: 14, bottom: 8, child: Text(m.awayName, style: TextStyle(fontSize: 11, color: Colors.white70, fontWeight: FontWeight.w600))),
+              AnimatedPositioned(
+                duration: Duration(milliseconds: 700),
+                curve: Curves.easeOut,
+                left: o.dx - 9,
+                top: o.dy - 9,
+                child: Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black45, blurRadius: 4)]),
+                  child: Icon(Icons.sports_soccer, size: 16, color: Colors.black87),
+                ),
+              ),
+              if (ev != null)
+                AnimatedPositioned(
+                  duration: Duration(milliseconds: 700),
+                  curve: Curves.easeOut,
+                  left: (o.dx - 70).clamp(4.0, size.width - 144).toDouble(),
+                  top: (o.dy - 58).clamp(2.0, size.height - 50).toDouble(),
+                  child: Container(
+                    width: 140,
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 6)]),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(children: [
+                      if (teamName_.isNotEmpty)
+                        Container(
+                          width: double.infinity,
+                          color: bubble,
+                          padding: EdgeInsets.symmetric(vertical: 3, horizontal: 6),
+                          child: Text(teamName_, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+                        ),
+                      Container(
+                        width: double.infinity,
+                        color: Color(0xE6202523),
+                        padding: EdgeInsets.symmetric(vertical: 3, horizontal: 6),
+                        child: Text('$label · ${ev['min']}', textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: Colors.white)),
+                      ),
+                    ]),
+                  ),
+                ),
+            ]);
+          }),
+        ),
+      ]),
+    );
+  }
+
+  String clockText() {
+    final st = comp?['status'] ?? m.e['status'];
+    if ('${st?['type']?['name']}' == 'STATUS_HALFTIME') return t('استراحة', 'HT');
+    final period = int.tryParse('${st?['period'] ?? 1}') ?? 1;
+    final now = _clockSec + DateTime.now().difference(_clockAt).inMilliseconds / 1000;
+    final cap = period <= 1 ? 2700.0 : period == 2 ? 5400.0 : period == 3 ? 6300.0 : 7200.0;
+    String f(double x) => '${two(x ~/ 60)}:${two(x.toInt() % 60)}';
+    return now <= cap ? f(now) : '${f(cap)} +${f(now - cap)}';
+  }
+
+  // ----- الساعة الحية -----
+  Timer? _tick1;
+  double _clockSec = 0;
+  DateTime _clockAt = DateTime.now();
+
+  void syncClock() {
+    final st = comp?['status'] ?? m.e['status'];
+    final c = st?['clock'];
+    var sec = c is num ? c.toDouble() : double.tryParse('$c') ?? 0;
+    if (sec <= 0) {
+      final mm = RegExp(r'(\d+)').allMatches('${st?['displayClock'] ?? ''}').map((x) => int.parse(x.group(1)!)).toList();
+      if (mm.isNotEmpty) sec = (mm.first + (mm.length > 1 ? mm[1] : 0)) * 60.0;
+    }
+    _clockSec = sec;
+    _clockAt = DateTime.now();
+    _tick1 ??= Timer.periodic(Duration(seconds: 1), (_) {
+      if (mounted && state == 'in') setState(() {});
+    });
+  }
+
+  Widget liveClockWidget() {
+    final st = comp?['status'] ?? m.e['status'];
+    final half = '${st?['type']?['name']}' == 'STATUS_HALFTIME';
+    final period = int.tryParse('${st?['period'] ?? 1}') ?? 1;
+    if (half) {
+      return Container(
+        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        decoration: BoxDecoration(color: Color(0xFF3A1519), borderRadius: BorderRadius.circular(10)),
+        child: Text(t('استراحة', 'HT'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFFFF8A91))),
+      );
+    }
+    final now = _clockSec + DateTime.now().difference(_clockAt).inMilliseconds / 1000;
+    final cap = period <= 1 ? 2700.0 : period == 2 ? 5400.0 : period == 3 ? 6300.0 : 7200.0;
+    final main = now < cap ? now : cap;
+    final extra = now - cap;
+    String f(double x) => '${two(x ~/ 60)}:${two(x.toInt() % 60)}';
+    return Column(children: [
+      Container(
+        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        decoration: BoxDecoration(color: Color(0xFF3A1519), borderRadius: BorderRadius.circular(10)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          liveDot(s: 6),
+          SizedBox(width: 6),
+          Text(f(main), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFFF8A91), fontFeatures: [FontFeature.tabularFigures()])),
+        ]),
+      ),
+      if (extra > 0)
+        Padding(
+          padding: EdgeInsets.only(top: 4),
+          child: Text('+${f(extra)}', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: yellowCard, fontFeatures: [FontFeature.tabularFigures()])),
+        ),
+    ]);
+  }
+
+  void shareMatch() {
+    final st = state == 'pre' ? '${wd(m.date)} ${dm(m.date)} · ${hm(m.date)}' : state == 'in' ? clock : t('انتهت', 'Full-time');
+    final score = state == 'pre' ? 'vs' : '${scoreOf('home')} - ${scoreOf('away')}';
+    final text = '⚽ ${m.homeName} $score ${m.awayName}\n${m.leagueName_} · $st\n\n${t('تابعها على تطبيق هدف', 'Follow it on the Hadaf app')} 📲';
+    try {
+      Share.share(text);
+    } catch (_) {
+      Clipboard.setData(ClipboardData(text: text));
+      toast(t('انتسخت تفاصيل المباراة', 'Match details copied'));
+    }
   }
 
   Future<void> openMap() async {
@@ -4716,6 +5126,7 @@ class _MatchPageState extends State<MatchPage> {
   @override
   void dispose() {
     timer?.cancel();
+    _tick1?.cancel();
     store.removeListener(_r);
     super.dispose();
   }
@@ -4729,6 +5140,7 @@ class _MatchPageState extends State<MatchPage> {
       } catch (_) {}
     }
     loadWeather();
+    syncClock();
     if (mounted) setState(() => loading = false);
   }
 
@@ -4806,10 +5218,11 @@ class _MatchPageState extends State<MatchPage> {
                 height: 52,
                 child: Row(children: [
                   IconButton(onPressed: () => Navigator.pop(context), icon: Icon(isEn ? Icons.chevron_left : Icons.chevron_right, color: txt)),
+                  IconButton(tooltip: t('مشاركة', 'Share'), onPressed: shareMatch, icon: Icon(Icons.share_outlined, color: greenL, size: 22)),
                   Expanded(
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Text(m.leagueName_, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, height: 1.25)),
-                      if (sub.isNotEmpty) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: mute, height: 1.25)),
+                      Text(m.leagueName_, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, height: 1.25)),
+                      if (sub.isNotEmpty) Text(sub, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: mute, height: 1.25)),
                     ]),
                   ),
                   IconButton(
@@ -4836,16 +5249,7 @@ class _MatchPageState extends State<MatchPage> {
                       else
                         ScoreText(scoreOf('home'), scoreOf('away'), style: TextStyle(fontSize: 32, fontWeight: FontWeight.w600, height: 1)),
                       SizedBox(height: 8),
-                      if (state == 'in')
-                        Container(
-                          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                          decoration: BoxDecoration(color: Color(0xFF3A1519), borderRadius: BorderRadius.circular(10)),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            liveDot(s: 6),
-                            SizedBox(width: 6),
-                            Text(clock, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Color(0xFFFF8A91))),
-                          ]),
-                        )
+                      if (state == 'in') liveClockWidget()
                       else
                         Text(state == 'pre' ? '${wd(m.date)} ${dm(m.date)}' : t('انتهت', 'Full-time'), style: TextStyle(fontSize: 12, color: mute)),
                     ]),
@@ -4901,7 +5305,7 @@ class _MatchPageState extends State<MatchPage> {
                             'lineup' => lineup(),
                             'h2h' => h2h(),
                             'comm' => commentary(),
-                            _ => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [oddsCard(), events()]),
+                            _ => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [trackerCard(), oddsCard(), events()]),
                           }),
                     ]),
                   ),
@@ -4947,101 +5351,221 @@ class _MatchPageState extends State<MatchPage> {
     ]);
   }
 
-  // ----- الأحداث -----
-  Widget events() {
-    final evs = keyEvents.reversed.toList(); // الأحدث فوق
-    final rows = <Widget>[];
-    for (final e in evs) {
+  // ----- الأحداث (مثل 365: خط زمني بالنص) -----
+  static int minuteKey(String clk) {
+    final ms = RegExp(r'(\d+)').allMatches(clk).map((x) => int.parse(x.group(1)!)).toList();
+    if (ms.isEmpty) return 0;
+    return ms.first * 100 + (ms.length > 1 ? ms[1] : 0);
+  }
+
+  // نجمع الأحداث من keyEvents ومن التعليق (العارضة، الإصابات، الأهداف الملغاة)
+  List<Map<String, dynamic>> allEvents() {
+    final out = <Map<String, dynamic>>[];
+    var hasDisallowed = false, hasPenMiss = false;
+    for (final e in keyEvents) {
       final team = e['team'];
       final type = '${e['type']?['text'] ?? ''}';
       final lt = type.toLowerCase();
       final clk = '${e['clock']?['displayValue'] ?? ''}';
-      if (team == null || team is! Map) {
+      final ps = ((e['participants'] as List?) ?? (e['athletesInvolved'] as List?) ?? []);
+      final ath = ps.map((x) => x['athlete'] ?? x).toList();
+      String nm(int i) => i < ath.length ? '${ath[i]?['displayName'] ?? ''}' : '';
+      final Map<String, dynamic> base = {'clk': clk, 'key': minuteKey(clk), 'home': team is Map ? '${team['id']}' == homeId : null, 'a': nm(0), 'b': nm(1), 'aAth': ath.isNotEmpty ? ath[0] : null, 'bAth': ath.length > 1 ? ath[1] : null};
+      if (team is! Map) {
+        out.add({...base, 'kind': 'period', 'label': isEn ? type : (eventNames[type] ?? type)});
+      } else if (lt.contains('disallowed') || lt.contains('no goal') || lt.contains('var')) {
+        hasDisallowed = true;
+        out.add({...base, 'kind': 'disallowed'});
+      } else if (e['scoringPlay'] == true) {
+        final pen = e['penaltyKick'] == true || lt.contains('penalty');
+        final og = e['ownGoal'] == true || lt.contains('own');
+        out.add({...base, 'kind': 'goal', 'pen': pen, 'og': og});
+      } else if (lt.contains('penalty') && (lt.contains('miss') || lt.contains('saved'))) {
+        hasPenMiss = true;
+        out.add({...base, 'kind': 'penmiss', 'saved': lt.contains('saved')});
+      } else if (lt.contains('substitution') || e['substitution'] == true) {
+        out.add({...base, 'kind': 'sub'});
+      } else if (lt.contains('yellow') && lt.contains('red')) {
+        out.add({...base, 'kind': 'yellowred'});
+      } else if (lt.contains('red') || e['redCard'] == true) {
+        out.add({...base, 'kind': 'red'});
+      } else if (lt.contains('yellow') || e['yellowCard'] == true) {
+        out.add({...base, 'kind': 'yellow'});
+      } else {
+        out.add({...base, 'kind': 'other', 'label': type});
+      }
+    }
+    // من التعليق
+    final nameTeam = RegExp(r"([A-ZÀ-Ýa-zà-ÿ][\w\.\'\- ]*?) \(([^)]+)\)");
+    for (final c in ((sm?['commentary'] as List?) ?? [])) {
+      final text = '${c['text'] ?? ''}';
+      final lt = text.toLowerCase();
+      final clk = '${c['time']?['displayValue'] ?? ''}';
+      final mt = nameTeam.firstMatch(text);
+      final who = mt?.group(1)?.trim() ?? '';
+      final side = sideOf(c['play']?['team'], mt?.group(2) ?? text);
+      final Map<String, dynamic> base = {'clk': clk, 'key': minuteKey(clk), 'home': side, 'a': who, 'b': ''};
+      final ww = RegExp(r'hits the (bar|crossbar|left post|right post|post)').firstMatch(lt);
+      if (ww != null) {
+        out.add({...base, 'kind': 'woodwork', 'bar': ww.group(1)!.contains('bar')});
+      } else if (lt.contains('because of an injury')) {
+        final n = RegExp(r'injury\s+(.+?)\s*\(').firstMatch(text)?.group(1) ?? who;
+        out.add({...base, 'kind': 'injury', 'a': n});
+      } else if (!hasDisallowed && (lt.contains('no goal') || lt.contains('goal disallowed') || lt.contains('goal cancelled'))) {
+        out.add({...base, 'kind': 'disallowed'});
+      } else if (!hasPenMiss && (lt.startsWith('penalty missed') || lt.startsWith('penalty saved'))) {
+        out.add({...base, 'kind': 'penmiss', 'saved': lt.startsWith('penalty saved')});
+      }
+    }
+    out.sort((x, y) => (y['key'] as int).compareTo(x['key'] as int));
+    return out;
+  }
+
+  Widget cardBox(Color c, {double w = 12, double h = 16}) => Container(width: w, height: h, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2.5)));
+
+  Widget evIcon(Map<String, dynamic> e) {
+    switch (e['kind']) {
+      case 'goal':
+        return Stack(clipBehavior: Clip.none, children: [
+          Icon(Icons.sports_soccer, size: 20, color: e['og'] == true ? liveT : txt),
+          if (e['pen'] == true)
+            Positioned(right: -6, bottom: -4, child: Container(padding: EdgeInsets.symmetric(horizontal: 2), decoration: BoxDecoration(color: greenL, borderRadius: BorderRadius.circular(3)), child: Text('P', style: TextStyle(fontSize: 8, fontWeight: FontWeight.w800, color: Colors.black)))),
+        ]);
+      case 'disallowed':
+        return Stack(alignment: Alignment.center, children: [Icon(Icons.sports_soccer, size: 20, color: mute), Icon(Icons.block, size: 22, color: live)]);
+      case 'penmiss':
+        return Stack(alignment: Alignment.center, children: [Icon(Icons.sports_soccer, size: 18, color: mute), Positioned(right: 0, bottom: 0, child: Icon(Icons.close, size: 12, color: live))]);
+      case 'sub':
+        return Column(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.arrow_upward, size: 15, color: Color(0xFF4CD964)), Icon(Icons.arrow_downward, size: 15, color: live)]);
+      case 'yellow':
+        return cardBox(yellowCard);
+      case 'red':
+        return cardBox(live);
+      case 'yellowred':
+        return SizedBox(width: 18, height: 18, child: Stack(children: [Positioned(left: 0, top: 0, child: cardBox(yellowCard, w: 11, h: 15)), Positioned(right: 0, bottom: 0, child: cardBox(live, w: 11, h: 15))]));
+      case 'injury':
+        return Container(width: 18, height: 18, decoration: BoxDecoration(color: live, borderRadius: BorderRadius.circular(4)), child: Icon(Icons.add, size: 16, color: Colors.white));
+      case 'woodwork':
+        return SizedBox(
+          width: 22,
+          height: 20,
+          child: Stack(children: [
+            Positioned(left: 0, right: 0, top: 2, child: Container(height: 3, color: gray)),
+            Positioned(left: 1, top: 2, bottom: 0, child: Container(width: 3, color: gray)),
+            Positioned(right: 1, top: 2, bottom: 0, child: Container(width: 3, color: gray)),
+            Positioned(left: 7, top: 6, child: Icon(Icons.sports_soccer, size: 10, color: txt)),
+          ]),
+        );
+      default:
+        return Icon(Icons.circle, size: 8, color: mute);
+    }
+  }
+
+  List<Widget> evTexts(Map<String, dynamic> e, CrossAxisAlignment al) {
+    TextAlign ta = al == CrossAxisAlignment.end ? TextAlign.end : TextAlign.start;
+    Widget name(String s, dynamic ath, {Color? c, FontWeight fw = FontWeight.w600}) => GestureDetector(
+          onTap: ath == null ? null : () => openPlayer(context, ath),
+          child: Text(s, textAlign: ta, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: fw, color: c ?? txt)),
+        );
+    Widget note(String s, {Color? c}) => Text(s, textAlign: ta, style: TextStyle(fontSize: 11.5, color: c ?? mute));
+    final a = '${e['a'] ?? ''}', b = '${e['b'] ?? ''}';
+    switch (e['kind']) {
+      case 'goal':
+        return [
+          name(a.isEmpty ? t('هدف', 'Goal') : a, e['aAth']),
+          if (e['pen'] == true) note(t('هدف من ضربة جزاء', 'Penalty goal'), c: greenL),
+          if (e['og'] == true) note(t('هدف عكسي', 'Own goal'), c: liveT),
+          if (e['pen'] != true && e['og'] != true && b.isNotEmpty) note('${t('صناعة', 'Assist')}: $b'),
+        ];
+      case 'disallowed':
+        return [
+          name(a.isEmpty ? t('هدف ملغى', 'Goal disallowed') : a, e['aAth'], c: mute),
+          note(t('هدف ملغى · مستبعد من قبل الحكم (VAR)', 'Goal disallowed by the referee (VAR)'), c: liveT),
+        ];
+      case 'penmiss':
+        return [if (a.isNotEmpty) name(a, e['aAth']), note(e['saved'] == true ? t('ضربة جزاء تصدى لها الحارس', 'Penalty saved') : t('ضربة جزاء ضائعة', 'Penalty missed'), c: liveT)];
+      case 'sub':
+        return [name(a, e['aAth'], c: Color(0xFF4CD964)), name(b, e['bAth'], c: mute, fw: FontWeight.w400)];
+      case 'yellow':
+      case 'red':
+      case 'yellowred':
+        return [name(a, e['aAth']), if (e['kind'] == 'yellowred') note(t('إنذار ثاني وطرد', 'Second yellow'), c: liveT)];
+      case 'injury':
+        return [name(a, null), note(t('إصابة', 'Injury'), c: liveT)];
+      case 'woodwork':
+        return [if (a.isNotEmpty) name(a, null), note(e['bar'] == true ? t('ضربة بالعارضة', 'Hit the crossbar') : t('ضربة بالقائم', 'Hit the post'), c: yellowCard)];
+      default:
+        return [if (a.isNotEmpty) name(a, e['aAth']), note('${e['label'] ?? ''}')];
+    }
+  }
+
+  Widget events() {
+    final evs = allEvents();
+    final rows = <Widget>[];
+    for (final e in evs) {
+      if (e['kind'] == 'period' || e['home'] == null && e['kind'] == 'other') {
         rows.add(Padding(
           padding: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
           child: Row(children: [
             Expanded(child: Divider(color: divider)),
-            Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text(isEn ? type : (eventNames[type] ?? type), style: TextStyle(fontSize: 11, color: mute))),
+            Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('${e['label'] ?? ''}', style: TextStyle(fontSize: 11.5, color: mute, fontWeight: FontWeight.w600))),
             Expanded(child: Divider(color: divider)),
           ]),
         ));
         continue;
       }
-      final n = names(e);
-      IconData icon;
-      Color col;
-      String title, sub = '';
-      if (e['scoringPlay'] == true) {
-        icon = icBall;
-        col = greenL;
-        title = '${t('هدف', 'Goal')} · ${n.isEmpty ? '' : n.first}';
-        if (e['penaltyKick'] == true || lt.contains('penalty')) {
-          sub = t('ركلة جزاء', 'Penalty');
-        } else if (e['ownGoal'] == true || lt.contains('own')) {
-          sub = t('هدف ذاتي', 'Own goal');
-        } else if (n.length > 1) {
-          sub = '${t('صناعة', 'Assist')} ${n[1]}';
-        }
-      } else if (lt.contains('substitution') || e['substitution'] == true) {
-        icon = Icons.swap_vert;
-        col = subBlue;
-        title = t('تبديل', 'Substitution');
-        sub = n.length >= 2 ? '${t('دخول', 'In')} ${n[0]} · ${t('خروج', 'Out')} ${n[1]}' : n.join('، ');
-      } else if (lt.contains('red') || e['redCard'] == true) {
-        icon = Icons.crop_portrait;
-        col = live;
-        title = t('بطاقة حمراء', 'Red card');
-        sub = n.join('، ');
-      } else if (lt.contains('yellow') || e['yellowCard'] == true) {
-        icon = Icons.crop_portrait;
-        col = yellowCard;
-        title = t('بطاقة صفراء', 'Yellow card');
-        sub = n.join('، ');
-      } else {
-        icon = Icons.circle_outlined;
-        col = mute;
-        title = type;
-        sub = n.join('، ');
-      }
-      final isHome = '${team['id']}' == homeId;
-      final content = Row(
-        mainAxisAlignment: isHome ? MainAxisAlignment.start : MainAxisAlignment.end,
-        children: [
-          if (isHome) ...[Icon(icon, size: 18, color: col), SizedBox(width: 8)],
-          Flexible(
-            child: Column(crossAxisAlignment: isHome ? CrossAxisAlignment.start : CrossAxisAlignment.end, children: [
-              Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, height: 1.3)),
-              if (sub.isNotEmpty) Text(sub, textAlign: isHome ? TextAlign.start : TextAlign.end, style: TextStyle(fontSize: 11, color: mute, height: 1.3)),
+      final isHome = e['home'] != false;
+      // جهة صاحب الأرض: النص بعيد والأيقونة قريبة من الخط الزمني
+      final homeSide = Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+        Flexible(child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: evTexts(e, CrossAxisAlignment.end))),
+        SizedBox(width: 10),
+        evIcon(e),
+      ]);
+      final awaySide = Row(mainAxisAlignment: MainAxisAlignment.start, children: [
+        evIcon(e),
+        SizedBox(width: 10),
+        Flexible(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: evTexts(e, CrossAxisAlignment.start))),
+      ]);
+      rows.add(IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(child: Padding(padding: EdgeInsets.symmetric(vertical: 10), child: isHome ? homeSide : SizedBox())),
+          SizedBox(
+            width: 58,
+            child: Stack(alignment: Alignment.center, children: [
+              Positioned(top: 0, bottom: 0, child: Container(width: 1.5, color: divider)),
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                color: bg,
+                child: Text('${e['clk']}', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              ),
             ]),
           ),
-          if (!isHome) ...[SizedBox(width: 8), Icon(icon, size: 18, color: col)],
-        ],
-      );
-      rows.add(Container(
-        constraints: BoxConstraints(minHeight: 46),
-        padding: EdgeInsets.symmetric(horizontal: 16),
-        child: Row(children: [
-          Expanded(child: isHome ? content : SizedBox()),
-          SizedBox(
-            width: 52,
-            child: Center(
-              child: Container(
-                constraints: BoxConstraints(minWidth: 36),
-                height: 24,
-                padding: EdgeInsets.symmetric(horizontal: 6),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: chip, borderRadius: BorderRadius.circular(12)),
-                child: Text(clk, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500)),
-              ),
-            ),
-          ),
-          Expanded(child: isHome ? SizedBox() : content),
+          Expanded(child: Padding(padding: EdgeInsets.symmetric(vertical: 10), child: isHome ? SizedBox() : awaySide)),
         ]),
       ));
     }
     return Column(children: [
       bestPlayerCard(),
-      if (rows.isEmpty) emptyMsg(state == 'pre' ? t('المباراة بعدها ما بدت.', 'Match has not started.') : t('ماكو أحداث مسجلة لحد الآن.', 'No events yet.')) else ...rows,
+      if (rows.isEmpty)
+        emptyMsg(state == 'pre' ? t('المباراة بعدها ما بدت.', 'Match has not started.') : t('ماكو أحداث مسجلة لحد الآن.', 'No events yet.'))
+      else
+        boxCard(
+          margin: EdgeInsets.fromLTRB(12, 0, 12, 12),
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          color: bg,
+          bordered: true,
+          child: Column(children: [
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Row(children: [
+                Expanded(child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [Flexible(child: Text(m.homeName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: mute))), SizedBox(width: 6), teamLogo(m.home, 18)])),
+                SizedBox(width: 58, child: Text(t('الأحداث', 'Events'), textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: mute))),
+                Expanded(child: Row(children: [teamLogo(m.away, 18), SizedBox(width: 6), Flexible(child: Text(m.awayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: mute)))])),
+              ]),
+            ),
+            ...rows,
+          ]),
+        ),
       infoCard(),
       leadersCard(),
     ]);
@@ -5566,7 +6090,7 @@ class _MatchPageState extends State<MatchPage> {
             if (state != 'pre') Text(t('التقييم تقديري', 'Estimated ratings'), style: TextStyle(fontSize: 12, color: mute)),
           ]),
         ),
-        if (ls != null) pitch(ls),
+        if (ls != null) pitch(ls, r),
         if (coachOf(r).isNotEmpty)
           Padding(
             padding: EdgeInsets.only(top: 10),
@@ -5596,23 +6120,88 @@ class _MatchPageState extends State<MatchPage> {
     );
   }
 
-  Widget pitch(List<List<dynamic>> ls) => Container(
-        decoration: BoxDecoration(color: Color(0xFF14532D), borderRadius: BorderRadius.circular(16)),
-        clipBehavior: Clip.antiAlias,
-        child: CustomPaint(
-          painter: PitchLines(),
-          child: Padding(
-            padding: EdgeInsets.symmetric(vertical: 18, horizontal: 6),
-            child: Column(children: [
-              for (final row in ls.reversed.toList())
-                Padding(
-                  padding: EdgeInsets.symmetric(vertical: 11),
-                  child: Row(textDirection: TextDirection.ltr, mainAxisAlignment: MainAxisAlignment.spaceAround, children: [for (final p in row) pitchPlayer(p)]),
+  bool showFlags = false;
+  static final Map<String, String> _flags = {};
+
+  Future<void> loadFlags(List players) async {
+    await Future.wait(players.map((p) async {
+      final id = '${p['athlete']?['id'] ?? ''}';
+      if (id.isEmpty || _flags.containsKey(id)) return;
+      try {
+        final a = (await getJson('$athleteApi$id'))['athlete'];
+        _flags[id] = '${a?['flag']?['href'] ?? ''}';
+      } catch (_) {
+        _flags[id] = '';
+      }
+    }));
+    if (mounted) setState(() {});
+  }
+
+  Widget pitch(List<List<dynamic>> ls, [dynamic r]) {
+    final formation = '${r?['formation'] ?? ''}'.isNotEmpty && '${r?['formation']}' != 'null' ? '${r['formation']}' : ls.skip(1).map((x) => x.length).join('-');
+    const h = 560.0;
+    return Container(
+      height: h,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF0F3D21), Color(0xFF1B6334)]),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(builder: (c, cons) {
+        final size = Size(cons.maxWidth, h - 50);
+        final n = ls.length;
+        final kids = <Widget>[
+          Positioned(left: 0, top: 0, width: size.width, height: size.height, child: CustomPaint(painter: Pitch3D())),
+        ];
+        for (var i = 0; i < n; i++) {
+          final row = ls[i];
+          final lpos = i == 0 ? .935 : .80 - (i - 1) * (.72 / math.max(n - 2, 1));
+          for (var j = 0; j < row.length; j++) {
+            final w = .08 + .84 * (j + 1) / (row.length + 1);
+            final o = Pitch3D.proj(lpos, w, size);
+            final sc = .80 + .20 * Pitch3D.depth(lpos);
+            kids.add(Positioned(
+              left: o.dx - 38,
+              top: o.dy - 30,
+              child: Transform.scale(scale: sc, child: pitchPlayer(row[j])),
+            ));
+          }
+        }
+        kids.add(Positioned(
+          left: 12,
+          right: 12,
+          bottom: 10,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(children: [
+              GestureDetector(
+                onTap: () {
+                  setState(() => showFlags = !showFlags);
+                  if (showFlags) loadFlags([for (final row in ls) ...row]);
+                },
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  decoration: BoxDecoration(color: showFlags ? Color(0xFF1E88E5) : Colors.black.withValues(alpha: .35), borderRadius: BorderRadius.circular(18)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.flag_outlined, size: 15, color: Colors.white),
+                    SizedBox(width: 6),
+                    Text(t('الجنسية', 'Nationality'), style: TextStyle(fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600)),
+                  ]),
                 ),
+              ),
+              Spacer(),
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                decoration: BoxDecoration(color: Colors.black.withValues(alpha: .35), borderRadius: BorderRadius.circular(18)),
+                child: Text(formation, style: TextStyle(fontSize: 15, color: Colors.white, fontWeight: FontWeight.w700)),
+              ),
             ]),
           ),
-        ),
-      );
+        ));
+        return Stack(clipBehavior: Clip.none, children: kids);
+      }),
+    );
+  }
 
   Widget pitchPlayer(dynamic p) {
     final r = rating(p);
@@ -5620,8 +6209,8 @@ class _MatchPageState extends State<MatchPage> {
     return GestureDetector(
       onTap: () => showPlayer(p),
       child: SizedBox(
-        width: 72,
-        child: Column(children: [
+        width: 76,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
           Stack(clipBehavior: Clip.none, children: [
             Container(
               decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
@@ -5655,9 +6244,24 @@ class _MatchPageState extends State<MatchPage> {
                 child: Container(width: 8, height: 11, decoration: BoxDecoration(color: mk['r']! > 0 ? live : yellowCard, borderRadius: BorderRadius.circular(1.5))),
               ),
             if (p['subbedOut'] == true) Positioned(bottom: -4, left: -6, child: Icon(Icons.south, size: 13, color: liveT)),
+            if (showFlags && (_flags['${p['athlete']?['id']}'] ?? '').isNotEmpty)
+              Positioned(
+                top: -4,
+                right: -8,
+                child: Container(
+                  width: 18,
+                  height: 18,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.5)),
+                  child: Image.network(_flags['${p['athlete']?['id']}']!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SizedBox()),
+                ),
+              ),
           ]),
           SizedBox(height: 3),
-          Text(lastName('${p['athlete']?['displayName'] ?? ''}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+          Text(lastName('${p['athlete']?['displayName'] ?? ''}'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white, shadows: [Shadow(color: Colors.black54, blurRadius: 4)])),
         ]),
       ),
     );
@@ -5791,6 +6395,110 @@ class _MatchPageState extends State<MatchPage> {
         ),
     ]);
   }
+}
+
+// ملعب بمنظور ثلاثي الأبعاد (عمودي للتشكيلة، أفقي لمتتبع المباراة)
+// L = على طول الملعب (0..1)، W = على عرض الملعب (0..1)
+class Pitch3D extends CustomPainter {
+  final bool horizontal;
+  Pitch3D({this.horizontal = false});
+
+  static double depth(double v) => v * (.74 + .26 * v);
+
+  static Offset proj(double l, double w, Size s, {bool horizontal = false}) {
+    final u = horizontal ? l : w; // يمين/يسار
+    final v = horizontal ? w : l; // بعيد (فوق) / قريب (تحت)
+    const pad = 8.0;
+    final f = depth(v);
+    final y = pad + (s.height - 2 * pad) * f;
+    final wBot = s.width - 2 * pad;
+    final wTop = wBot * (horizontal ? .80 : .68);
+    final wd = wTop + (wBot - wTop) * f;
+    return Offset(s.width / 2 + (u - .5) * wd, y);
+  }
+
+  Offset _p(double l, double w, Size s) => proj(l, w, s, horizontal: horizontal);
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    // خطوط عشب متناوبة
+    const bands = 14;
+    for (var i = 0; i < bands; i++) {
+      final a = i / bands, b = (i + 1) / bands;
+      final path = horizontal
+          ? (Path()
+            ..moveTo(_p(a, 0, s).dx, _p(a, 0, s).dy)
+            ..lineTo(_p(b, 0, s).dx, _p(b, 0, s).dy)
+            ..lineTo(_p(b, 1, s).dx, _p(b, 1, s).dy)
+            ..lineTo(_p(a, 1, s).dx, _p(a, 1, s).dy))
+          : (Path()
+            ..moveTo(_p(a, 0, s).dx, _p(a, 0, s).dy)
+            ..lineTo(_p(a, 1, s).dx, _p(a, 1, s).dy)
+            ..lineTo(_p(b, 1, s).dx, _p(b, 1, s).dy)
+            ..lineTo(_p(b, 0, s).dx, _p(b, 0, s).dy));
+      path.close();
+      canvas.drawPath(path, Paint()..color = i.isEven ? Color(0xFF2F9149) : Color(0xFF37A052));
+    }
+    // ظل خفيف بالبعيد حتى يبين العمق
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, s.width, s.height),
+      Paint()
+        ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.black.withValues(alpha: .28), Colors.transparent, Colors.black.withValues(alpha: .08)])
+            .createShader(Rect.fromLTWH(0, 0, s.width, s.height)),
+    );
+    final ln = Paint()
+      ..color = Colors.white.withValues(alpha: .78)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    void rect(double l0, double w0, double l1, double w1) {
+      final path = Path()
+        ..moveTo(_p(l0, w0, s).dx, _p(l0, w0, s).dy)
+        ..lineTo(_p(l0, w1, s).dx, _p(l0, w1, s).dy)
+        ..lineTo(_p(l1, w1, s).dx, _p(l1, w1, s).dy)
+        ..lineTo(_p(l1, w0, s).dx, _p(l1, w0, s).dy)
+        ..close();
+      canvas.drawPath(path, ln);
+    }
+
+    void ellipse(double cl, double cw, double rl, double rw, {double from = 0, double to = 6.2832, bool Function(double l)? keep}) {
+      final path = Path();
+      var started = false;
+      for (var i = 0; i <= 64; i++) {
+        final a = from + (to - from) * i / 64;
+        final l = cl + rl * math.cos(a), w = cw + rw * math.sin(a);
+        if (keep != null && !keep(l)) {
+          started = false;
+          continue;
+        }
+        final o = _p(l, w, s);
+        if (!started) {
+          path.moveTo(o.dx, o.dy);
+          started = true;
+        } else {
+          path.lineTo(o.dx, o.dy);
+        }
+      }
+      canvas.drawPath(path, ln);
+    }
+
+    rect(0, 0, 1, 1);
+    final h0 = _p(.5, 0, s), h1 = _p(.5, 1, s);
+    canvas.drawLine(h0, h1, ln);
+    ellipse(.5, .5, .087, .135);
+    canvas.drawCircle(_p(.5, .5, s), 2.5, Paint()..color = Colors.white.withValues(alpha: .8));
+    for (final end in [0.0, 1.0]) {
+      final sg = end == 0 ? 1.0 : -1.0;
+      rect(end, .21, end + sg * .157, .79);
+      rect(end, .37, end + sg * .052, .63);
+      canvas.drawCircle(_p(end + sg * .105, .5, s), 2, Paint()..color = Colors.white.withValues(alpha: .8));
+      ellipse(end + sg * .105, .5, .087, .135, keep: (l) => end == 0 ? l > .157 : l < .843);
+      // المرمى
+      rect(end, .45, end - sg * .018, .55);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant Pitch3D old) => old.horizontal != horizontal;
 }
 
 // خطوط الملعب
