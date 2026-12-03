@@ -56,6 +56,26 @@ jobs:
           fi
           tail -5 $R
 
+      - name: Background alerts service (manifest)
+        run: |
+          python3 - <<'PY'
+          p='android/app/src/main/AndroidManifest.xml'
+          s=open(p).read()
+          if 'xmlns:tools' not in s:
+              s=s.replace('<manifest ','<manifest xmlns:tools="http://schemas.android.com/tools" ',1)
+          for x in ['FOREGROUND_SERVICE','FOREGROUND_SERVICE_SPECIAL_USE','WAKE_LOCK','RECEIVE_BOOT_COMPLETED']:
+              if 'android.permission.'+x+'"' not in s:
+                  s=s.replace('<application','<uses-permission android:name="android.permission.'+x+'"/>\n    <application',1)
+          svc=('<service android:name="id.flutter.flutter_background_service.BackgroundService" '
+               'android:foregroundServiceType="specialUse" tools:replace="android:foregroundServiceType">'
+               '<property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Live football score alerts"/>'
+               '</service>')
+          if 'flutter_background_service.BackgroundService' not in s:
+              s=s.replace('</application>',svc+'\n    </application>',1)
+          open(p,'w').write(s)
+          print(s)
+          PY
+
       - name: Notification sounds
         run: |
           mkdir -p android/app/src/main/res/raw
