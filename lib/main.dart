@@ -51,7 +51,7 @@ const subBlue = Color(0xFF60A5FA);
 const lossRed = Color(0xFFB91C1C);
 
 const api = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const appVersion = '3.10.0';
+const appVersion = '3.10.1';
 
 // ----- أسماء الإحصائيات -----
 const statNames = {
@@ -1117,8 +1117,9 @@ double? heightCm(dynamic a) {
     if (s.isEmpty || s == 'null') continue;
     final ft = RegExp("(\\d+)\\s*['’′]\\s*(\\d+)?").firstMatch(s);
     if (ft != null) return (int.parse(ft.group(1)!) * 12 + int.parse(ft.group(2) ?? '0')) * 2.54;
-    final n = _numIn(s);
-    if (n == null || n <= 0) continue;
+    final n0 = _numIn(s);
+    if (n0 == null || n0 <= 0) continue;
+    final n = n0.toDouble();
     if (s.contains('cm')) return n.toDouble();
     if (RegExp(r'\d\s*m\b').hasMatch(s) || (n > 1.3 && n < 2.3)) return n * 100.0;
     if (s.contains('in')) return n * 2.54;
@@ -1135,8 +1136,9 @@ double? weightKg(dynamic a) {
   for (final s0 in [disp, raw]) {
     final s = s0.toLowerCase();
     if (s.isEmpty || s == 'null') continue;
-    final n = _numIn(s);
-    if (n == null || n <= 0) continue;
+    final n0 = _numIn(s);
+    if (n0 == null || n0 <= 0) continue;
+    final n = n0.toDouble();
     if (s.contains('kg')) return n.toDouble();
     final st = RegExp(r'(\d+)\s*st\b\D*(\d+)?').firstMatch(s);
     if (st != null) return (int.parse(st.group(1)!) * 14 + int.parse(st.group(2) ?? '0')) * 0.4536;
@@ -4857,7 +4859,6 @@ class _MatchesScreenState extends State<MatchesScreen> {
   void updateSticky() {
     final lb = listKey.currentContext?.findRenderObject() as RenderBox?;
     if (lb == null || !lb.attached) return;
-    final top = lb.localToGlobal(Offset.zero).dy;
     int? best;
     double bestY = -1e9;
     var firstVisibleAbove = false;
@@ -6440,7 +6441,7 @@ class TransferRec {
     required this.type,
     required this.date,
     this.fee = '',
-    this.gbp = 0,
+    this.gbp = 0.0,
     this.athlete,
   });
 
@@ -6625,7 +6626,7 @@ class TransferData {
         type: '${x['type'] ?? disp}',
         date: DateTime.tryParse('${x['date'] ?? ''}')?.toLocal(),
         fee: amt > 0 ? disp : '',
-        gbp: amt > 0 ? feeToGbp(disp) : 0,
+        gbp: amt > 0 ? feeToGbp(disp) : 0.0,
         athlete: x['athlete'],
       ));
     }
