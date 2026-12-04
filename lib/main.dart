@@ -48,7 +48,7 @@ const subBlue = Color(0xFF60A5FA);
 const lossRed = Color(0xFFB91C1C);
 
 const api = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const appVersion = '3.6.1';
+const appVersion = '3.7.0';
 
 // ----- أسماء الإحصائيات -----
 const statNames = {
@@ -176,10 +176,23 @@ final kuPats = <List<dynamic>>[
   [RegExp(r'^منذ (\d+) ساعة$'), (Match m) => 'پێش ${m[1]} کاتژمێر'],
   [RegExp(r'^منذ (\d+) يوم$'), (Match m) => 'پێش ${m[1]} ڕۆژ'],
   [RegExp(r'^هدف لـ (.+)! ⚽$'), (Match m) => 'گۆڵ بۆ ${m[1]}! ⚽'],
+  [RegExp(r'^الرقم (\d+)$'), (Match m) => 'ژمارە ${m[1]}'],
+  [RegExp(r'^(\d+) دقيقة$'), (Match m) => '${m[1]} خولەک'],
+  [RegExp(r'^(\d+) أهداف$'), (Match m) => '${m[1]} گۆڵ'],
+  [RegExp(r'^(\d+) صناعة$'), (Match m) => '${m[1]} دروستکردن'],
   [RegExp(r'^(\d+) هدف مصنّف$'), (Match m) => '${m[1]} گۆڵی پۆلێنکراو'],
 ];
 
 const kuMap = <String, String>{
+  'الأعمار': 'تەمەنەکان',
+  'المراكز': 'پێگەکان',
+  'البدلاء': 'یەدەگەکان',
+  'ما شاركوا': 'بەشداریان نەکرد',
+  'معدل العمر': 'تێکڕای تەمەن',
+  'الجنسيات': 'ڕەگەزنامەکان',
+  'بالمباراة': 'لە یارییەکەدا',
+  'كابتن الفريق': 'کاپتنی تیم',
+  'ملف اللاعب': 'پرۆفایلی یاریزان',
   'أدواتي': 'ئامرازەکانم',
   'المحفظة': 'جزدان',
   'إدارة الراتب والمصاريف': 'بەڕێوەبردنی مووچە و خەرجی',
@@ -9569,12 +9582,17 @@ class _MatchPageState extends State<MatchPage> {
     final subs = list.where((p) => p['starter'] != true).toList();
     final cameOn = subs.where((p) => p['subbedIn'] == true).toList()..sort((x, y) => (subInfo(x)?[0] ?? 999).compareTo(subInfo(y)?[0] ?? 999));
     final bench = subs.where((p) => p['subbedIn'] != true).toList();
+    final infos = [
+      ['nat', t('الجنسية', 'Nationality'), Icons.flag_outlined],
+      ['age', t('الأعمار', 'Ages'), Icons.cake_outlined],
+      ['pos', t('المراكز', 'Positions'), Icons.grid_view_rounded],
+    ];
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.symmetric(horizontal: 6),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (isPred)
           Container(
-            margin: EdgeInsets.only(bottom: 10),
+            margin: EdgeInsets.fromLTRB(4, 0, 4, 10),
             padding: EdgeInsets.all(12),
             decoration: BoxDecoration(color: Color(0xFF3A2E12), borderRadius: BorderRadius.circular(12)),
             child: Row(children: [
@@ -9586,64 +9604,163 @@ class _MatchPageState extends State<MatchPage> {
               ),
             ]),
           ),
+        // اختيار الفريق
         if (rs.length > 1)
-          Center(
-            child: Container(
-              margin: EdgeInsets.only(bottom: 14, top: 4),
-              padding: EdgeInsets.all(3),
-              width: 320,
-              decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(26), border: Border.all(color: divider)),
-              child: Row(children: [
-                for (var k = 0; k < rs.length && k < 2; k++)
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => setState(() => side = k),
-                      child: AnimatedContainer(
-                        duration: Duration(milliseconds: 200),
-                        height: 40,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(color: k == i ? green : Colors.transparent, borderRadius: BorderRadius.circular(22)),
-                        child: Text('${rs[k]['team']?['shortDisplayName'] ?? rs[k]['team']?['displayName'] ?? ''}',
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: k == i ? Colors.white : greenL)),
-                      ),
+          Container(
+            padding: EdgeInsets.all(4),
+            decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(14)),
+            child: Row(children: [
+              for (var k = 0; k < rs.length && k < 2; k++) ...[
+                if (k > 0) SizedBox(width: 6),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => setState(() => side = k),
+                    child: AnimatedContainer(
+                      duration: Duration(milliseconds: 200),
+                      height: 40,
+                      decoration: BoxDecoration(color: k == i ? chip2 : Colors.transparent, borderRadius: BorderRadius.circular(10)),
+                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        teamLogo(rs[k]['team'], 22),
+                        SizedBox(width: 8),
+                        Flexible(
+                          child: Text('${rs[k]['team']?['shortDisplayName'] ?? rs[k]['team']?['displayName'] ?? ''}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13.5, fontWeight: k == i ? FontWeight.w600 : FontWeight.w400, color: k == i ? txt : mute)),
+                        ),
+                      ]),
                     ),
                   ),
-              ]),
-            ),
-          ),
-        if (state != 'pre') Padding(padding: EdgeInsets.only(bottom: 6), child: Text(t('التقييم تقديري', 'Estimated ratings'), textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: faint))),
-        if (ls != null) pitch(ls, r),
-        if (coachOf(r).isNotEmpty)
-          Padding(
-            padding: EdgeInsets.only(top: 10),
-            child: Row(children: [
-              Icon(Icons.person_pin_outlined, size: 18, color: greenL),
-              SizedBox(width: 8),
-              Text(t('المدرب: ', 'Coach: '), style: TextStyle(fontSize: 13, color: mute)),
-              Expanded(child: Text(coachOf(r), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500))),
+                ),
+              ],
             ]),
           ),
-        SizedBox(height: 12),
+        // أزرار المعلومات
+        if (ls != null)
+          Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Row(children: [
+              for (var k = 0; k < infos.length; k++) ...[
+                if (k > 0) SizedBox(width: 6),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () {
+                      final key = infos[k][0] as String;
+                      setState(() => lineInfo = lineInfo == key ? '' : key);
+                      if (lineInfo == 'nat' || lineInfo == 'age') loadFlags([for (final row in ls) ...row]);
+                    },
+                    child: AnimatedContainer(
+                      duration: Duration(milliseconds: 180),
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: lineInfo == infos[k][0] ? green : card,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: lineInfo == infos[k][0] ? green : divider),
+                      ),
+                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(infos[k][2] as IconData, size: 15, color: lineInfo == infos[k][0] ? Colors.white : gray),
+                        SizedBox(width: 6),
+                        Text(infos[k][1] as String, style: TextStyle(fontSize: 13, fontWeight: lineInfo == infos[k][0] ? FontWeight.w600 : FontWeight.w400, color: lineInfo == infos[k][0] ? Colors.white : gray)),
+                      ]),
+                    ),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+        if (ls != null) Padding(padding: EdgeInsets.only(top: 6), child: pitch(ls, r)),
         if (ls == null) ...[
+          SizedBox(height: 10),
           Text(t('الأساسيين', 'Starters'), style: TextStyle(fontSize: 12, color: mute)),
           for (final p in list.where((p) => p['starter'] == true)) playerRow(p),
-          SizedBox(height: 10),
         ],
-        if (cameOn.isNotEmpty) ...[
-          Text('${t('اللي نزلوا للملعب', 'Came on')} (${cameOn.length})', style: TextStyle(fontSize: 13, color: greenL)),
-          for (final p in cameOn) playerRow(p),
-          SizedBox(height: 12),
-        ],
-        if (bench.isNotEmpty) ...[
-          Text('${state == 'pre' ? t('الاحتياط', 'Substitutes') : t('احتياط ما شاركوا', 'Unused substitutes')} (${bench.length})', style: TextStyle(fontSize: 13, color: mute)),
-          for (final p in bench) playerRow(p),
-        ],
+        if (state != 'pre' && ls != null) Padding(padding: EdgeInsets.only(top: 6), child: Text(t('التقييم تقديري', 'Estimated ratings'), textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: faint))),
+        // البدلاء
+        if (cameOn.isNotEmpty || bench.isNotEmpty || coachOf(r).isNotEmpty)
+          Container(
+            margin: EdgeInsets.fromLTRB(2, 12, 2, 8),
+            decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(14)),
+            clipBehavior: Clip.antiAlias,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: divider))),
+                child: Row(children: [
+                  Text(t('البدلاء', 'Substitutes'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+                  Spacer(),
+                  if (coachOf(r).isNotEmpty) Flexible(child: Text('${t('المدرب: ', 'Coach: ')}${coachOf(r)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: mute))),
+                ]),
+              ),
+              for (final p in cameOn) subRow(p, true),
+              if (bench.isNotEmpty) ...[
+                if (cameOn.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(14, 10, 14, 2),
+                    child: Text(state == 'pre' ? '' : t('ما شاركوا', 'Unused'), style: TextStyle(fontSize: 11.5, color: mute)),
+                  ),
+                for (final p in bench) subRow(p, false),
+              ],
+            ]),
+          ),
       ]),
     );
   }
 
-  bool showFlags = false;
+  // سطر بديل: صورة، رقم واسم، واللي طلع بداله
+  Widget subRow(dynamic p, bool came) {
+    final r = rating(p);
+    final si = came ? subInfo(p) : null;
+    final jersey = '${p['jersey'] ?? ''}' == 'null' ? '' : '${p['jersey'] ?? ''}';
+    return InkWell(
+      onTap: () => showPlayer(p),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: divider.withValues(alpha: .6)))),
+        child: Row(children: [
+          playerPhoto(p['athlete'], 38, jersey: jersey, light: true),
+          SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                if (came) ...[Icon(Icons.arrow_upward, size: 13, color: greenL), SizedBox(width: 4)],
+                if (jersey.isNotEmpty) Text('$jersey ', style: TextStyle(fontSize: 13.5, color: came ? greenL.withValues(alpha: .7) : mute)),
+                Flexible(
+                  child: Text('${p['athlete']?['displayName'] ?? ''}',
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: came ? greenL : txt)),
+                ),
+              ]),
+              if (si != null)
+                Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Row(children: [
+                    Icon(Icons.arrow_downward, size: 12, color: Color(0xFFFF7A82)),
+                    SizedBox(width: 4),
+                    Flexible(
+                      child: Text('${si[2]}${'${si[1]}'.isNotEmpty ? ' · ${si[1]}' : ''}',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Color(0xFFFF7A82))),
+                    ),
+                  ]),
+                )
+              else if ('${p['position']?['abbreviation'] ?? ''}'.isNotEmpty)
+                Text(posFullName('${p['position']?['abbreviation']}'), style: TextStyle(fontSize: 11.5, color: mute)),
+            ]),
+          ),
+          if (r != null)
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(color: ratingColor(r), borderRadius: BorderRadius.circular(9)),
+              child: Text(r.toStringAsFixed(1), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  String lineInfo = ''; // nat / age / pos
+  bool get showFlags => lineInfo == 'nat';
   static final Map<String, String> _flags = {};
+  static final Map<String, String> _ages = {};
+  static final Map<String, String> _natNames = {};
 
   Future<void> loadFlags(List players) async {
     await Future.wait(players.map((p) async {
@@ -9652,6 +9769,8 @@ class _MatchPageState extends State<MatchPage> {
       try {
         final a = (await getJson('$athleteApi$id'))['athlete'];
         _flags[id] = '${a?['flag']?['href'] ?? ''}';
+        _ages[id] = '${a?['age'] ?? ''}';
+        _natNames[id] = '${a?['citizenship'] ?? a?['flag']?['alt'] ?? ''}';
       } catch (_) {
         _flags[id] = '';
       }
@@ -9661,193 +9780,232 @@ class _MatchPageState extends State<MatchPage> {
 
   Widget pitch(List<List<dynamic>> ls, [dynamic r]) {
     final formation = '${r?['formation'] ?? ''}'.isNotEmpty && '${r?['formation']}' != 'null' ? '${r['formation']}' : ls.skip(1).map((x) => x.length).join('-');
-    return LayoutBuilder(builder: (c, cons) {
-      final wAll = cons.maxWidth;
-      final n = ls.length;
-      final maxRow = ls.fold<int>(1, (a, x) => math.max(a, x.length));
-      // عرض خانة اللاعب وحجم صورته حسب أكثر خط بيه لاعبين، حتى ما يتداخلون
-      final cellW = math.min(96.0, (wAll - 8) / maxRow);
-      final ph = (cellW * .64).clamp(36.0, 58.0).toDouble();
-      final rowH = ph + 50;
-      const topPad = 10.0, bottomBar = 58.0;
-      final pitchH = topPad + n * rowH + 6;
-      final kids = <Widget>[
-        Positioned(left: 0, top: 0, right: 0, height: pitchH, child: CustomPaint(painter: Pitch3D(topW: .80))),
-      ];
-      for (var i = 0; i < n; i++) {
-        final row = ls[i];
-        // الحارس تحت، والمهاجمين فوق
-        final y = topPad + (n - 1 - i) * rowH;
-        final len = row.length;
-        final slot = (wAll - 8) / len;
-        for (var j = 0; j < len; j++) {
-          final cx = 4 + slot * (j + .5);
-          kids.add(Positioned(left: cx - cellW / 2, top: y, width: cellW, child: pitchPlayer(row[j], cellW, ph)));
+    final all = [for (final row in ls) ...row];
+    // ملخص تحت يمين حسب الزر المختار
+    String sumLabel, sumVal;
+    IconData sumIcon;
+    Color sumBg;
+    if (lineInfo == 'age') {
+      final ages = [for (final p in all) num.tryParse(_ages['${p['athlete']?['id']}'] ?? '')].whereType<num>().toList();
+      sumLabel = t('معدل العمر', 'Avg age');
+      sumVal = ages.isEmpty ? '-' : (ages.reduce((a, b) => a + b) / ages.length).toStringAsFixed(1);
+      sumIcon = Icons.cake_outlined;
+      sumBg = Color(0xFF1D4ED8);
+    } else if (lineInfo == 'nat') {
+      final n = {for (final p in all) _natNames['${p['athlete']?['id']}'] ?? ''}..remove('');
+      sumLabel = t('الجنسيات', 'Nations');
+      sumVal = n.isEmpty ? '-' : '${n.length}';
+      sumIcon = Icons.flag_outlined;
+      sumBg = Color(0xFF7C3AED);
+    } else {
+      final rs = [for (final p in all) rating(p)].whereType<double>().toList();
+      sumLabel = t('متوسط', 'Avg');
+      sumVal = rs.isEmpty ? '-' : (rs.reduce((a, b) => a + b) / rs.length).toStringAsFixed(1);
+      sumIcon = Icons.star_rounded;
+      sumBg = Color(0xFFB45309);
+    }
+    final n = ls.length;
+    final pitchH = n >= 6 ? 520.0 : 470.0;
+    const barH = 56.0;
+    return Container(
+      height: pitchH + barH,
+      decoration: BoxDecoration(color: Color(0xFF1B5530), borderRadius: BorderRadius.circular(16)),
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(builder: (c, cons) {
+        final w = cons.maxWidth;
+        final kids = <Widget>[
+          Positioned(left: 0, right: 0, top: 0, height: pitchH, child: CustomPaint(painter: LineupPitch())),
+          Positioned(left: 0, right: 0, top: pitchH - 8, height: 8, child: Container(color: Color(0xFF164626))),
+        ];
+        var idx = 0;
+        for (var ri = 0; ri < n; ri++) {
+          final row = ls[ri];
+          // الحارس تحت (87%)، والمهاجمين فوق (13%)
+          final y = ri == 0 ? 87.0 : (n <= 2 ? 40.0 : 64.0 - (ri - 1) * (51.0 / math.max(n - 2, 1)));
+          final len = row.length;
+          final cellW = math.min(86.0, w / math.max(len, 1) + 6);
+          for (var j = 0; j < len; j++) {
+            final x0 = (j + .5) / len * 100;
+            // منظور: الخطوط البعيدة أضيق
+            final x = 50 + (x0 - 50) * (.80 + .20 * y / 100);
+            kids.add(Positioned(
+              left: w * x / 100 - cellW / 2,
+              top: pitchH * y / 100 - 36,
+              width: cellW,
+              child: PopIn(delay: Duration(milliseconds: 45 * idx++), child: pitchPlayer(row[j], cellW)),
+            ));
+          }
         }
-      }
-      kids.add(Positioned(
-        left: 10,
-        right: 10,
-        bottom: 10,
-        child: Directionality(
-          textDirection: TextDirection.ltr,
-          child: Row(children: [
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-              decoration: BoxDecoration(color: Colors.black.withValues(alpha: .35), borderRadius: BorderRadius.circular(18)),
-              child: Text(formation, style: TextStyle(fontSize: 15, color: Colors.white, fontWeight: FontWeight.w700)),
-            ),
-            Spacer(),
-            Opacity(opacity: .45, child: appLogo(36)),
-            Spacer(),
-            GestureDetector(
-              onTap: () {
-                setState(() => showFlags = !showFlags);
-                if (showFlags) loadFlags([for (final row in ls) ...row]);
-              },
-              child: Container(
-                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                decoration: BoxDecoration(color: showFlags ? green : Colors.black.withValues(alpha: .35), borderRadius: BorderRadius.circular(18)),
+        kids.add(Positioned(
+          left: 12,
+          right: 12,
+          bottom: 10,
+          height: 36,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(children: [
+              Container(
+                height: 32,
+                padding: EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: Colors.black.withValues(alpha: .35), borderRadius: BorderRadius.circular(16)),
+                child: Text(formation, style: TextStyle(fontSize: 14, color: Colors.white, fontWeight: FontWeight.w600)),
+              ),
+              Expanded(child: Center(child: Opacity(opacity: .55, child: appLogo(30)))),
+              Container(
+                height: 32,
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(color: Colors.black.withValues(alpha: .35), borderRadius: BorderRadius.circular(16)),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.flag_outlined, size: 15, color: Colors.white),
-                  SizedBox(width: 5),
-                  Text(t('الجنسية', 'Nationality'), style: TextStyle(fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600)),
+                  Icon(sumIcon, size: 14, color: Colors.white),
+                  SizedBox(width: 6),
+                  Text(sumLabel, style: TextStyle(fontSize: 12.5, color: Colors.white, fontWeight: FontWeight.w600)),
+                  SizedBox(width: 6),
+                  Container(
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(color: sumBg, borderRadius: BorderRadius.circular(8)),
+                    child: Text(sumVal, style: TextStyle(fontSize: 12.5, color: Colors.white, fontWeight: FontWeight.w700)),
+                  ),
                 ]),
               ),
-            ),
-          ]),
-        ),
-      ));
-      return Container(
-        height: pitchH + bottomBar,
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), color: Color(0xFF26803F)),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(clipBehavior: Clip.none, children: kids),
-      );
-    });
+            ]),
+          ),
+        ));
+        return Stack(clipBehavior: Clip.none, children: kids);
+      }),
+    );
   }
 
-  // لاعب على الملعب: خليط بين 365 و FotMob
-  Widget pitchPlayer(dynamic p, double cellW, double ph) {
+  // لاعب على الملعب بتصميم هدف
+  Widget pitchPlayer(dynamic p, double cellW) {
     final r = rating(p);
     final mk = marks(p);
+    final id = '${p['athlete']?['id']}';
     final jersey = '${p['jersey'] ?? ''}' == 'null' ? '' : '${p['jersey'] ?? ''}';
-    final flag = _flags['${p['athlete']?['id']}'] ?? '';
+    final flag = _flags[id] ?? '';
     final outMin = p['subbedOut'] == true ? subOutMinute(p) : '';
-    final left = (cellW - ph) / 2; // بداية الصورة داخل الخانة
-    final small = cellW < 72;
-    Widget circle(Widget child, {Color c = Colors.white, double s = 20}) => Container(
-          width: s,
-          height: s,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: c, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 3)]),
-          child: child,
-        );
-    final shadow = [Shadow(color: Colors.black87, blurRadius: 4)];
+    final shadow = [Shadow(color: Color(0xD9000000), blurRadius: 3, offset: Offset(0, 1))];
+    final info = lineInfo == 'age'
+        ? ((_ages[id] ?? '').isEmpty ? '' : t('${_ages[id]} سنة', '${_ages[id]} yrs'))
+        : lineInfo == 'pos'
+            ? posFullName('${p['position']?['abbreviation'] ?? ''}')
+            : '';
+    const ph = 42.0;
     return GestureDetector(
       onTap: () => showPlayer(p),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        // دقيقة التبديل فوق الصورة
+        SizedBox(height: 15, child: outMin.isEmpty ? null : Text(outMin, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white, shadows: shadow))),
         SizedBox(
-          height: 14,
-          child: outMin.isEmpty ? null : Text(outMin, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white, shadows: shadow)),
-        ),
-        SizedBox(
-          width: cellW,
-          height: ph + 4,
+          width: ph,
+          height: ph,
           child: Stack(clipBehavior: Clip.none, children: [
-            Positioned(
-              left: left,
-              top: 2,
-              child: Container(
-                width: ph,
-                height: ph,
-                padding: EdgeInsets.all(2),
-                decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 5, offset: Offset(0, 2))]),
-                child: playerPhoto(p['athlete'], ph - 4, jersey: jersey, light: true, numberFallback: false),
+            Container(
+              width: ph,
+              height: ph,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0xFFEEF1EF),
+                border: Border.all(color: Colors.white, width: 2),
+                boxShadow: [BoxShadow(color: Color(0x59000000), blurRadius: 8, offset: Offset(0, 3))],
               ),
+              child: ClipOval(child: playerPhoto(p['athlete'], ph - 4, jersey: jersey, light: true, numberFallback: false)),
             ),
-            // التقييم فوق يمين
             if (r != null)
               Positioned(
-                left: left + ph - 16,
-                top: -4,
+                top: -8,
+                right: -18,
                 child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                  decoration: BoxDecoration(color: ratingColor(r), borderRadius: BorderRadius.circular(9), boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 3)]),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text(r.toStringAsFixed(1), style: TextStyle(fontSize: small ? 10 : 11, fontWeight: FontWeight.w800, color: Colors.white)),
-                    if (r >= 9) Icon(Icons.star_rounded, size: 11, color: Colors.white),
-                  ]),
+                  padding: EdgeInsets.symmetric(horizontal: 5),
+                  decoration: BoxDecoration(color: ratingColor(r), borderRadius: BorderRadius.circular(8), boxShadow: [BoxShadow(color: Color(0x4D000000), blurRadius: 3, offset: Offset(0, 1))]),
+                  child: Text(r.toStringAsFixed(1), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.white)),
                 ),
               ),
-            // العلم أو الكابتن فوق يسار
-            if (showFlags && flag.isNotEmpty)
-              Positioned(
-                left: left - 8,
-                top: -4,
-                child: Container(
-                  width: 20,
-                  height: 20,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.5)),
-                  child: Image.network(flag, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SizedBox()),
-                ),
-              )
-            else if (p['captain'] == true)
-              Positioned(left: left - 6, top: -2, child: circle(Text('C', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.black)), c: Color(0xFFF5C518), s: 18)),
-            // خروج بالتبديل
             if (p['subbedOut'] == true)
-              Positioned(left: left - 9, top: ph * .30, child: circle(Icon(isEn ? Icons.arrow_back : Icons.arrow_forward, size: 13, color: Colors.white), c: Color(0xFFE5484D), s: 20)),
-            // البطاقة
-            if (mk['r']! > 0 || mk['y']! > 0)
               Positioned(
-                left: left - 6,
-                top: ph * .62,
+                top: 10,
+                left: -15,
                 child: Container(
-                  width: 12,
-                  height: 16,
-                  decoration: BoxDecoration(color: mk['r']! > 0 ? Color(0xFFE5484D) : Color(0xFFF5C518), borderRadius: BorderRadius.circular(2.5), border: Border.all(color: Colors.white, width: 1.2)),
+                  width: 19,
+                  height: 19,
+                  decoration: BoxDecoration(color: Color(0xFFDC2626), shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x4D000000), blurRadius: 3)]),
+                  child: Icon(Icons.arrow_back, size: 13, color: Colors.white),
                 ),
               ),
-            // الأهداف تحت يمين
+            if (mk['y']! > 0 || mk['r']! > 0)
+              Positioned(
+                top: 15,
+                right: -7,
+                child: Container(
+                  width: 9,
+                  height: 12,
+                  decoration: BoxDecoration(color: mk['r']! > 0 ? Color(0xFFDC2626) : Color(0xFFFACC15), borderRadius: BorderRadius.circular(2), boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 3)]),
+                ),
+              ),
             if (mk['g']! > 0)
               Positioned(
-                left: left + ph - 12,
-                top: ph - 14,
+                bottom: -6,
+                right: -9,
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  for (var k = 0; k < math.min(mk['g']!, 3); k++)
-                    Transform.translate(offset: Offset(-6.0 * k, 0), child: circle(Icon(Icons.sports_soccer, size: 16, color: Colors.black), s: 19)),
-                  if (mk['g']! > 3) Text('×${mk['g']}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white, shadows: shadow)),
+                  Container(
+                    width: 19,
+                    height: 19,
+                    decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x73000000), blurRadius: 2, offset: Offset(0, 1))]),
+                    child: Icon(Icons.sports_soccer, size: 17, color: Color(0xFF111111)),
+                  ),
+                  if (mk['g']! > 1) Text('×${mk['g']}', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Colors.white, shadows: shadow)),
                 ]),
               ),
-            // صناعة الأهداف تحت يسار
             if (mk['a']! > 0)
               Positioned(
-                left: left - 10,
-                top: ph - 14,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  circle(Text('👟', style: TextStyle(fontSize: 11)), s: 19),
-                  if (mk['a']! > 1) Text(' ${mk['a']}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white, shadows: shadow)),
-                ]),
+                bottom: -6,
+                left: -4,
+                child: Container(
+                  width: 19,
+                  height: 19,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x4D000000), blurRadius: 3)]),
+                  child: Text('👟', style: TextStyle(fontSize: 10)),
+                ),
               ),
           ]),
         ),
         SizedBox(height: 5),
-        SizedBox(
-          width: cellW,
-          child: Text.rich(
-            TextSpan(children: [
-              if (jersey.isNotEmpty) TextSpan(text: '$jersey ', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w500)),
-              TextSpan(text: lastName('${p['athlete']?['displayName'] ?? ''}')),
-            ]),
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textDirection: TextDirection.ltr,
-            style: TextStyle(fontSize: small ? 11 : 12.5, fontWeight: FontWeight.w600, color: Colors.white, shadows: shadow),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          if (p['captain'] == true) ...[
+            Container(
+              width: 15,
+              height: 15,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: Color(0xFFFACC15), shape: BoxShape.circle),
+              child: Text('C', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF111111))),
+            ),
+            SizedBox(width: 4),
+          ],
+          Flexible(
+            child: Text(
+              lastName('${p['athlete']?['displayName'] ?? ''}'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white, shadows: shadow),
+            ),
           ),
-        ),
+        ]),
+        if (showFlags && flag.isNotEmpty)
+          Container(
+            margin: EdgeInsets.only(top: 4),
+            width: 20,
+            height: 14,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(2), border: Border.all(color: Colors.white, width: 1.5), boxShadow: [BoxShadow(color: Color(0x80000000), blurRadius: 3)]),
+            child: Image.network(flag, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SizedBox()),
+          )
+        else if (info.isNotEmpty)
+          Container(
+            margin: EdgeInsets.only(top: 3),
+            padding: EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+            decoration: BoxDecoration(color: Color(0x8C000000), borderRadius: BorderRadius.circular(8)),
+            child: Text(info, maxLines: 1, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Colors.white)),
+          ),
       ]),
     );
   }
@@ -9909,10 +10067,115 @@ class _MatchPageState extends State<MatchPage> {
   void showPlayer(dynamic p) {
     final id = '${p['athlete']?['id'] ?? ''}';
     if (id.isNotEmpty && id != 'null') {
+      playerSheet(p);
+      return;
+    }
+    _showPlayerSheet(p);
+  }
+
+  void openPlayerPage(dynamic p) {
+    final id = '${p['athlete']?['id'] ?? ''}';
+    if (id.isNotEmpty && id != 'null') {
       Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerPage(id: id, name: '${p['athlete']?['displayName'] ?? ''}', matchEntry: p, matchRating: rating(p), matchTitle: '${m.homeName} ${scoreOf('home')} - ${scoreOf('away')} ${m.awayName}', matchMarks: marks(p))));
       return;
     }
     _showPlayerSheet(p);
+  }
+
+  // ورقة سريعة للاعب من التشكيلة
+  void playerSheet(dynamic p) {
+    final r = rating(p);
+    final mk = marks(p);
+    final jersey = '${p['jersey'] ?? ''}' == 'null' ? '' : '${p['jersey'] ?? ''}';
+    final team = '${rosters.isNotEmpty ? (rosters[side >= rosters.length ? 0 : side]['team']?['displayName'] ?? '') : ''}';
+    final evs = [
+      if (mk['g']! > 0) mk['g'] == 1 ? t('هدف', 'Goal') : t('${mk['g']} أهداف', '${mk['g']} goals'),
+      if (mk['a']! > 0) mk['a'] == 1 ? t('صناعة', 'Assist') : t('${mk['a']} صناعة', '${mk['a']} assists'),
+      if (mk['y']! > 0) t('بطاقة صفراء', 'Yellow card'),
+      if (mk['r']! > 0) t('بطاقة حمراء', 'Red card'),
+    ];
+    String mins = '—';
+    if (state != 'pre') {
+      final outM = int.tryParse(RegExp(r'\d+').firstMatch(subOutMinute(p))?.group(0) ?? '');
+      final si = p['subbedIn'] == true ? subInfo(p) : null;
+      final inM = si == null ? null : si[0] as int;
+      if (p['starter'] == true) {
+        mins = '${outM ?? 90}';
+      } else if (inM != null && inM < 200) {
+        mins = '${math.max(1, (outM ?? 90) - inM)}';
+      }
+      if (mins != '—') mins = t('$mins دقيقة', '$mins min');
+    }
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => Directionality(
+        textDirection: isEn ? TextDirection.ltr : TextDirection.rtl,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(18, 10, 18, 22),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Center(child: Container(width: 40, height: 4, margin: EdgeInsets.only(bottom: 14), decoration: BoxDecoration(color: divider, borderRadius: BorderRadius.circular(2)))),
+            Row(children: [
+              Container(
+                padding: EdgeInsets.all(2),
+                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: greenL, width: 2)),
+                child: playerPhoto(p['athlete'], 60, jersey: jersey, light: true),
+              ),
+              SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${p['athlete']?['displayName'] ?? ''}', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                  SizedBox(height: 2),
+                  Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: [if (jersey.isNotEmpty) t('الرقم $jersey', 'No. $jersey'), if (team.isNotEmpty && team != 'null') team].join(' · ')),
+                      if (p['captain'] == true) TextSpan(text: ' · ${t('كابتن الفريق', 'Captain')}', style: TextStyle(color: Color(0xFFFACC15))),
+                    ]),
+                    style: TextStyle(fontSize: 12.5, color: mute),
+                  ),
+                ]),
+              ),
+              if (r != null)
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(color: ratingColor(r), borderRadius: BorderRadius.circular(12)),
+                  child: Text(r.toStringAsFixed(1), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white)),
+                ),
+            ]),
+            SizedBox(height: 16),
+            Row(children: [
+              for (final b in [
+                [t('بالمباراة', 'In match'), evs.isEmpty ? '—' : evs.join(' · ')],
+                [t('الدقائق', 'Minutes'), mins],
+              ]) ...[
+                Expanded(
+                  child: Container(
+                    margin: EdgeInsetsDirectional.only(end: 8),
+                    padding: EdgeInsets.all(10),
+                    decoration: BoxDecoration(color: chip2, borderRadius: BorderRadius.circular(12)),
+                    child: Column(children: [
+                      Text(b[0], style: TextStyle(fontSize: 11, color: mute)),
+                      SizedBox(height: 3),
+                      Text(b[1], textAlign: TextAlign.center, style: TextStyle(fontSize: 13.5)),
+                    ]),
+                  ),
+                ),
+              ],
+            ]),
+            SizedBox(height: 14),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white, minimumSize: Size.fromHeight(46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+              onPressed: () {
+                Navigator.pop(ctx);
+                openPlayerPage(p);
+              },
+              child: Text(t('ملف اللاعب', 'Player profile'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+            ),
+          ]),
+        ),
+      ),
+    );
   }
 
   void _showPlayerSheet(dynamic p) {
@@ -9980,6 +10243,124 @@ class _MatchPageState extends State<MatchPage> {
         ),
     ]);
   }
+}
+
+// ملعب التشكيلة: شبه منحرف، خطوط عشب، وخطوط بيضاء بالمنظور
+class LineupPitch extends CustomPainter {
+  static Offset proj(double u, double v, Size s) => Offset(s.width * (.5 + (u - .5) * (.80 + .20 * v)), s.height * v);
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final shape = Path()
+      ..moveTo(s.width * .10, 0)
+      ..lineTo(s.width * .90, 0)
+      ..lineTo(s.width, s.height)
+      ..lineTo(0, s.height)
+      ..close();
+    canvas.save();
+    canvas.clipPath(shape);
+    const bands = 12;
+    for (var i = 0; i < bands; i++) {
+      canvas.drawRect(Rect.fromLTWH(0, s.height * i / bands, s.width, s.height / bands + 1), Paint()..color = i.isEven ? Color(0xFF2F8F4E) : Color(0xFF2A8547));
+    }
+    final r = Rect.fromLTWH(0, 0, s.width, s.height);
+    canvas.drawRect(
+        r,
+        Paint()
+          ..shader = RadialGradient(center: Alignment(0, .24), radius: .8, colors: [Colors.white.withValues(alpha: .07), Colors.transparent]).createShader(r));
+    canvas.drawRect(
+        r,
+        Paint()
+          ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, .4, 1], colors: [Colors.black.withValues(alpha: .32), Colors.transparent, Colors.black.withValues(alpha: .08)])
+              .createShader(r));
+    canvas.restore();
+    final ln = Paint()
+      ..color = Colors.white.withValues(alpha: .78)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeJoin = StrokeJoin.round;
+    // حدود الملعب داخل الشكل
+    const u0 = .04, u1 = .96, v0 = .03, v1 = .97;
+    Offset p(double u, double v) => proj(u0 + (u1 - u0) * u, v0 + (v1 - v0) * v, s);
+    void rect(double a, double b, double c, double d) {
+      canvas.drawPath(
+          Path()
+            ..moveTo(p(a, b).dx, p(a, b).dy)
+            ..lineTo(p(c, b).dx, p(c, b).dy)
+            ..lineTo(p(c, d).dx, p(c, d).dy)
+            ..lineTo(p(a, d).dx, p(a, d).dy)
+            ..close(),
+          ln);
+    }
+
+    void arc(double cu, double cv, double ru, double rv, double from, double to) {
+      final path = Path();
+      for (var i = 0; i <= 48; i++) {
+        final a = from + (to - from) * i / 48;
+        final o = p(cu + ru * math.cos(a), cv + rv * math.sin(a));
+        if (i == 0) {
+          path.moveTo(o.dx, o.dy);
+        } else {
+          path.lineTo(o.dx, o.dy);
+        }
+      }
+      canvas.drawPath(path, ln);
+    }
+
+    rect(0, 0, 1, 1);
+    canvas.drawLine(p(0, .5), p(1, .5), ln);
+    arc(.5, .5, .16, .095, 0, 2 * math.pi);
+    canvas.drawCircle(p(.5, .5), 2.4, Paint()..color = Colors.white.withValues(alpha: .8));
+    // منطقة الجزاء والمرمى فوق وتحت
+    rect(.2, 0, .8, .16);
+    rect(.37, 0, .63, .055);
+    arc(.5, .16, .12, .05, 0, math.pi);
+    rect(.2, .84, .8, 1);
+    rect(.37, .945, .63, 1);
+    arc(.5, .84, .12, .05, math.pi, 2 * math.pi);
+    canvas.drawCircle(p(.5, .11), 2, Paint()..color = Colors.white.withValues(alpha: .8));
+    canvas.drawCircle(p(.5, .89), 2, Paint()..color = Colors.white.withValues(alpha: .8));
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
+}
+
+// ظهور اللاعب بحركة تكبير خفيفة
+class PopIn extends StatefulWidget {
+  final Widget child;
+  final Duration delay;
+  PopIn({super.key, required this.child, this.delay = Duration.zero});
+  @override
+  State<PopIn> createState() => _PopInState();
+}
+
+class _PopInState extends State<PopIn> with SingleTickerProviderStateMixin {
+  late final c = AnimationController(vsync: this, duration: Duration(milliseconds: 500));
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(widget.delay, () {
+      if (mounted) c.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: c,
+        builder: (_, child) {
+          final v = Curves.easeOutBack.transform(c.value);
+          return Opacity(opacity: c.value.clamp(0.0, 1.0), child: Transform.scale(scale: .55 + .45 * v, child: child));
+        },
+        child: widget.child,
+      );
 }
 
 // ملعب بمنظور ثلاثي الأبعاد (عمودي للتشكيلة، أفقي لمتتبع المباراة)
