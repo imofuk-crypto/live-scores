@@ -14,6 +14,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 
 // =====================================================================
 // تطبيق "هدف" — حسب تصميم الواجهات (النسخة 2)
@@ -48,7 +49,7 @@ const subBlue = Color(0xFF60A5FA);
 const lossRed = Color(0xFFB91C1C);
 
 const api = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const appVersion = '3.7.0';
+const appVersion = '3.9.0';
 
 // ----- أسماء الإحصائيات -----
 const statNames = {
@@ -176,6 +177,10 @@ final kuPats = <List<dynamic>>[
   [RegExp(r'^منذ (\d+) ساعة$'), (Match m) => 'پێش ${m[1]} کاتژمێر'],
   [RegExp(r'^منذ (\d+) يوم$'), (Match m) => 'پێش ${m[1]} ڕۆژ'],
   [RegExp(r'^هدف لـ (.+)! ⚽$'), (Match m) => 'گۆڵ بۆ ${m[1]}! ⚽'],
+  [RegExp(r'^عرض 10 أكثر \((\d+) متبقية\)$'), (Match m) => '10 ی تر پیشان بدە (${m[1]} ماوە)'],
+  [RegExp(r'^آخر (\d+) مواجهة$'), (Match m) => 'دوایین ${m[1]} ڕووبەڕووبوونەوە'],
+  [RegExp(r'^بعد (\d+) أيام$'), (Match m) => 'دوای ${m[1]} ڕۆژ'],
+  [RegExp(r'^(\d+) سنة$'), (Match m) => '${m[1]} ساڵ'],
   [RegExp(r'^الرقم (\d+)$'), (Match m) => 'ژمارە ${m[1]}'],
   [RegExp(r'^(\d+) دقيقة$'), (Match m) => '${m[1]} خولەک'],
   [RegExp(r'^(\d+) أهداف$'), (Match m) => '${m[1]} گۆڵ'],
@@ -184,6 +189,71 @@ final kuPats = <List<dynamic>>[
 ];
 
 const kuMap = <String, String>{
+  'تسجيل الدخول': 'چوونەژوورەوە',
+  'سجّل دخولك حتى تنحفظ متابعاتك ومحفظتك': 'بچۆ ژوورەوە بۆ پاشەکەوتکردنی بەدواداچوون و جزدانەکەت',
+  'صور اللاعبين بالواي فاي بس': 'وێنەی یاریزانان تەنها بە وایفای',
+  'قيّم التطبيق': 'هەڵسەنگاندنی ئەپ',
+  'شكد يعجبك هدف؟': 'هەدەف چەندت بەدڵە؟',
+  'شكراً! 💚': 'سوپاس! 💚',
+  'إرسال': 'ناردن',
+  'عرض أقل': 'کەمتر پیشان بدە',
+  'اسحب لفوق حتى ينضغط الشريط وتطلع التفاصيل كاملة': 'بەرەو سەرەوە ڕابکێشە بۆ بچووککردنەوەی شریت و بینینی هەموو وردەکارییەکان',
+  'أضف فاتورة شهرية': 'پسوولەیەکی مانگانە زیاد بکە',
+  'أضف مبلغ للهدف (اختياري)': 'بڕێک بۆ ئامانج زیاد بکە (ئارەزوومەندانە)',
+  'أيام متبقية': 'ڕۆژی ماوە',
+  'اكتب اسم الهدف والمبلغ': 'ناوی ئامانج و بڕەکە بنووسە',
+  'اكتب الاسم والمبلغ': 'ناو و بڕەکە بنووسە',
+  'الاسم (مثلاً: إنترنت، مولدة)': 'ناو (بۆ نموونە: ئینتەرنێت، مۆلیدە)',
+  'التنبيهات': 'ئاگادارکردنەوەکان',
+  'التوفير': 'پاشەکەوت',
+  'الخط الحالي': 'فۆنتی ئێستا',
+  'الراتب والمصاريف': 'مووچە و خەرجییەکان',
+  'الشاشة الرئيسية': 'شاشەی سەرەکی',
+  'الشهر التالي': 'مانگی داهاتوو',
+  'الشهر السابق': 'مانگی پێشوو',
+  'الفاتورة': 'پسوولە',
+  'الفواتير القادمة': 'پسوولە داهاتووەکان',
+  'المبلغ': 'بڕ',
+  'المبلغ المطلوب': 'بڕی پێویست',
+  'المتبقي هذا الشهر': 'ماوەی ئەم مانگە',
+  'المدرب الرئيسي': 'ڕاهێنەری سەرەکی',
+  'المصروف': 'خەرجی',
+  'المصروف حسب الفئة': 'خەرجی بەپێی پۆل',
+  'المظهر والعرض': 'ڕووکار و پیشاندان',
+  'انسجل الدفع بالمصاريف ✓': 'پارەدان لە خەرجییەکان تۆمار کرا ✓',
+  'انمسحت الذاكرة المؤقتة ✓': 'بیرگەی کاتی سڕایەوە ✓',
+  'بداية ونهاية المباراة': 'دەستپێک و کۆتایی یاری',
+  'تلقائي': 'خۆکار',
+  'توفير البيانات': 'پاشەکەوتی داتا',
+  'حدد هدف وتابع شكد جمعت': 'ئامانجێک دیاری بکە و بەدوایدا بچۆ',
+  'خط التطبيق': 'فۆنتی ئەپ',
+  'رجوع': 'گەڕانەوە',
+  'ريال مدريد 2 - 1 برشلونة': 'ڕیال مەدرید 2 - 1 بەرشەلۆنە',
+  'سجّل إني دفعتها': 'تۆماری بکە کە دام',
+  'سجّل حسابك حتى تنحفظ متابعاتك ومحفظتك': 'هەژمارەکەت تۆمار بکە بۆ پاشەکەوتکردنی بەدواداچوون و جزدانەکەت',
+  'شكد جمعت لحد الآن': 'تا ئێستا چەندت کۆکردۆتەوە',
+  'شنو الهدف؟ (مثلاً: سفرة الصيف)': 'ئامانج چییە؟ (بۆ نموونە: گەشتی هاوین)',
+  'طريقة الدفع': 'شێوازی پارەدان',
+  'عام': 'گشتی',
+  'فاتورة شهرية جديدة': 'پسوولەی مانگانەی نوێ',
+  'قبل المباراة بساعة': 'کاتژمێرێک پێش یاری',
+  'قوانين اللعبة (FIFA)': 'یاساکانی یاری (FIFA)',
+  'كل إعدادات الإشعارات': 'هەموو ڕێکخستنەکانی ئاگادارکردنەوە',
+  'كل الخطوط': 'هەموو فۆنتەکان',
+  'ما اكو عمليات بهذا الشهر': 'لەم مانگەدا هیچ مامەڵەیەک نییە',
+  'ما يحمّل صور اللاعبين حتى يوفر الإنترنت': 'وێنەی یاریزانان باری ناکات بۆ پاشەکەوتی ئینتەرنێت',
+  'مسح': 'سڕینەوە',
+  'مسح الذاكرة المؤقتة': 'سڕینەوەی بیرگەی کاتی',
+  'معدل الصرف اليومي': 'تێکڕای خەرجی ڕۆژانە',
+  'ميزانية الشهر': 'بودجەی مانگ',
+  'ميزانية الشهر (اختياري)': 'بودجەی مانگ (ئارەزوومەندانە)',
+  'هدف الادخار': 'ئامانجی پاشەکەوت',
+  'يوم الدفع بالشهر': 'ڕۆژی پارەدان لە مانگدا',
+  'نقد': 'کاش',
+  'بطاقة': 'کارت',
+  'تحويل': 'گواستنەوە',
+  'نقل': 'گواستنەوە',
+  'عمل حر': 'کاری ئازاد',
   'الأعمار': 'تەمەنەکان',
   'المراكز': 'پێگەکان',
   'البدلاء': 'یەدەگەکان',
@@ -827,8 +897,28 @@ String leagueArea(String id) {
   return l == null ? '' : (isEn ? l[4] : L(l[3]));
 }
 
+// هل الموبايل على واي فاي؟ (لتوفير البيانات)
+bool onWifi = true;
+
+void initNet() {
+  void setNet(List<ConnectivityResult> r) {
+    final w = r.contains(ConnectivityResult.wifi) || r.contains(ConnectivityResult.ethernet);
+    if (w != onWifi) {
+      onWifi = w;
+      store.ping();
+    }
+  }
+
+  try {
+    final c = Connectivity();
+    c.checkConnectivity().then(setNet).catchError((_) {});
+    c.onConnectivityChanged.listen(setNet, onError: (_) {});
+  } catch (_) {}
+}
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  initNet();
   ErrorWidget.builder = (d) => Material(
         color: bg,
         child: Padding(
@@ -865,6 +955,13 @@ class _AppState extends State<App> {
 
   @override
   Widget build(BuildContext context) {
+    if (store.themeAuto) {
+      final pd = WidgetsBinding.instance.platformDispatcher;
+      store.light = pd.platformBrightness == Brightness.light;
+      pd.onPlatformBrightnessChanged = () {
+        if (store.themeAuto) setState(() {});
+      };
+    }
     final base = ThemeData(useMaterial3: true, brightness: store.light ? Brightness.light : Brightness.dark);
     TextTheme tt;
     try {
@@ -1119,6 +1216,9 @@ class Store extends ChangeNotifier {
   Map<String, bool> nprefs = {'kick': true, 'goal': true, 'red': true, 'pen': true, 'lineup': true, 'half': true, 'end': true, 'inapp': true};
   String bgChoice = 'green';
   bool light = false; // الافتراضي داكن
+  bool themeAuto = false; // يتبع مظهر الموبايل
+  bool dataSaver = false; // صور اللاعبين بالواي فاي بس
+  int rating = 0; // تقييم المستخدم للتطبيق
   Set<String> collapsedL = {}; // البطولات المطوية بالرئيسية
   Map<String, List<String>> matchAlerts = {}; // تنبيهات مباراة معيّنة
   Set<String> lineupDone = {};
@@ -1188,6 +1288,10 @@ class Store extends ChangeNotifier {
     nprefs.addAll(Map<String, bool>.from(jsonDecode(p.getString('nprefs') ?? '{}') as Map));
     bgChoice = p.getString('bg') ?? 'green';
     light = p.getBool('light') ?? false;
+    themeAuto = p.getBool('themeAuto') ?? false;
+    _MatchPageState._hintSeen = p.getBool('hintScroll') ?? false;
+    dataSaver = p.getBool('dataSaver') ?? false;
+    rating = p.getInt('rating') ?? 0;
     collapsedL = (p.getStringList('collapsedL') ?? []).toSet();
     translate = p.getBool('translate') ?? true;
     sounds = p.getBool('sounds') ?? true;
@@ -1412,6 +1516,29 @@ class Store extends ChangeNotifier {
     light = v;
     notifyListeners();
     _put('light', v);
+  }
+
+  // 0 داكن، 1 فاتح، 2 تلقائي حسب الموبايل
+  void setThemeMode(int m) {
+    themeAuto = m == 2;
+    light = m == 2 ? WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.light : m == 1;
+    notifyListeners();
+    _put('themeAuto', themeAuto);
+    _put('light', light);
+  }
+
+  void ping() => notifyListeners();
+
+  void setRating(int v) {
+    rating = v;
+    notifyListeners();
+    _put('rating', v);
+  }
+
+  void setDataSaver(bool v) {
+    dataSaver = v;
+    notifyListeners();
+    _put('dataSaver', v);
   }
 
   void setFontName(String v) {
@@ -2010,6 +2137,7 @@ Widget avatarCircle(double size) => Container(
 const appFonts = <List<String>>[
   ['najaf', 'Najaf Sans', 'خط هدف الخاص'],
   ['noto', 'Noto Sans Arabic', 'هادئ ومريح، مثل خط أندرويد'],
+  ['Figtree', 'Figtree', 'لاتيني عصري، والعربي يجي بخط Noto'],
   ['Cairo', 'Cairo', 'عصري وواضح'],
   ['Tajawal', 'Tajawal', 'نحيف وأنيق'],
   ['Almarai', 'Almarai', 'مرتب وسهل القراءة'],
@@ -2234,6 +2362,56 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends StoreState<SettingsPage> {
   @override
+  void initState() {
+    super.initState();
+    wallet.addListener(_w);
+    wallet.load();
+  }
+
+  @override
+  void dispose() {
+    wallet.removeListener(_w);
+    super.dispose();
+  }
+
+  void _w() {
+    if (mounted) setState(() {});
+  }
+
+  // زر مقسوم (مثل التصميم)
+  Widget seg(List<String> labels, int sel, ValueChanged<int> onPick, {List<TextStyle?>? styles}) => Container(
+        padding: EdgeInsets.all(3),
+        decoration: BoxDecoration(color: chip2, borderRadius: BorderRadius.circular(12)),
+        child: Row(children: [
+          for (var i = 0; i < labels.length; i++)
+            Expanded(
+              child: GestureDetector(
+                onTap: () => onPick(i),
+                child: AnimatedContainer(
+                  duration: Duration(milliseconds: 160),
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: sel == i ? green : Colors.transparent, borderRadius: BorderRadius.circular(9)),
+                  child: Text(labels[i],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: (styles?[i] ?? TextStyle()).copyWith(fontSize: 12.5, fontWeight: sel == i ? FontWeight.w600 : FontWeight.w400, color: sel == i ? Colors.white : gray)),
+                ),
+              ),
+            ),
+        ]),
+      );
+
+  Widget group(List<Widget> kids) => Container(
+        margin: EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(16)),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: kids),
+      );
+
+  Widget label(String x) => Padding(padding: EdgeInsets.fromLTRB(18, 16, 18, 8), child: Text(x, style: TextStyle(fontSize: 12.5, color: mute)));
+
+  @override
   Widget build(BuildContext context) {
     final s = store;
     final tabNames = [t('الأخبار', 'News'), t('البطولات', 'Leagues'), t('المباريات', 'Matches'), t('متابعاتي', 'Following'), t('الإحصائيات', 'Stats')];
@@ -2245,95 +2423,302 @@ class _SettingsPageState extends StoreState<SettingsPage> {
     }
 
     void open(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
+    // المحفظة: هذا الشهر
+    final mk = Wallet.monthKey(DateTime.now());
+    final inc = wallet.sum(mk, 'in'), out = wallet.sum(mk, 'out');
+    final limit = wallet.budget > 0 ? wallet.budget : inc;
+    final pct = limit <= 0 ? 0.0 : out / limit;
+    final quickFonts = [
+      ['najaf', 'Najaf Sans', TextStyle(fontFamily: 'Najaf Sans')],
+      ['Figtree', 'Figtree', fontPreview('Figtree', 12.5)],
+      ['noto', 'Noto Arabic', fontPreview('noto', 12.5)],
+    ];
+    final fontIdx = quickFonts.indexWhere((f) => f[0] == s.font);
+    final sizeIdx = s.fontScale < .95 ? 0 : s.fontScale > 1.05 ? 2 : 1;
     return Scaffold(
       body: SafeArea(
         child: Column(children: [
           pageTop(context, t('الإعدادات', 'Settings')),
           Expanded(
-            child: ListView(padding: EdgeInsets.only(bottom: 16), children: [
+            child: ListView(padding: EdgeInsets.only(bottom: 20), children: [
               // بطاقة المستخدم
               InkWell(
                 onTap: () => open(AccountPage()),
                 child: Container(
-                  margin: EdgeInsets.fromLTRB(12, 4, 12, 14),
-                  padding: EdgeInsets.all(16),
+                  margin: EdgeInsets.fromLTRB(12, 4, 12, 0),
+                  padding: EdgeInsets.all(14),
                   decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(16)),
                   child: Row(children: [
-                    avatarCircle(64),
-                    SizedBox(width: 14),
+                    Container(
+                      padding: EdgeInsets.all(2),
+                      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: greenL, width: 2)),
+                      child: avatarCircle(48),
+                    ),
+                    SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(s.userName.isEmpty ? t('زائر', 'Guest') : s.userName, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                        Text(s.userName.isEmpty ? t('زائر', 'Guest') : s.userName, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                         SizedBox(height: 2),
-                        Text(t('اضغط لتعديل الاسم والصورة', 'Tap to edit name and photo'), style: TextStyle(fontSize: 12, color: mute)),
+                        Text(s.registered ? '@${s.regUser}' : t('سجّل دخولك حتى تنحفظ متابعاتك ومحفظتك', 'Sign in to keep your follows and wallet'),
+                            maxLines: 2, style: TextStyle(fontSize: 11.5, color: mute)),
                       ]),
                     ),
-                    Icon(isEn ? Icons.chevron_right : Icons.chevron_left, color: faint),
+                    if (!s.registered)
+                      FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white, minimumSize: Size(0, 34), padding: EdgeInsets.symmetric(horizontal: 12)),
+                        onPressed: () => open(RegisterPage()),
+                        child: Text(t('تسجيل الدخول', 'Sign in'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                      )
+                    else
+                      Icon(isEn ? Icons.chevron_right : Icons.chevron_left, color: faint),
                   ]),
                 ),
               ),
-              settingsLabel(t('الإعدادات', 'Settings')),
-              settingsGroup([
-                settingsItem(Icons.notifications_none, t('الإشعارات', 'Notifications'), s.notify ? t('مفعّلة', 'On') : t('متوقفة', 'Off'), () => open(NotifySettingsPage())),
-                settingsSwitch(Icons.campaign_outlined, t('تنبيهات داخل التطبيق', 'In-app alerts'), s.nprefs['inapp'] != false, (v) => s.setNPref('inapp', v),
-                    sub: t('شريط يطلع فوق الشاشة وقت الهدف', 'A banner when a goal is scored')),
+
+              // أدواتي
+              label(t('أدواتي', 'My tools')),
+              Container(
+                margin: EdgeInsets.symmetric(horizontal: 12),
+                padding: EdgeInsets.all(14),
+                decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(16)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  InkWell(
+                    onTap: () => open(WalletPage()),
+                    child: Row(children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(color: green.withValues(alpha: .18), borderRadius: BorderRadius.circular(12)),
+                        child: Icon(Icons.account_balance_wallet_outlined, color: greenL, size: 21),
+                      ),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(t('المحفظة', 'Wallet'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
+                          Text(t('الراتب والمصاريف', 'Salary & expenses'), style: TextStyle(fontSize: 11.5, color: mute)),
+                        ]),
+                      ),
+                      Icon(isEn ? Icons.chevron_right : Icons.chevron_left, size: 18, color: faint),
+                    ]),
+                  ),
+                  if (inc > 0 || out > 0) ...[
+                    SizedBox(height: 12),
+                    Row(children: [
+                      Text(t('المتبقي هذا الشهر', 'Left this month'), style: TextStyle(fontSize: 11.5, color: mute)),
+                      Spacer(),
+                      Text(money(inc - out), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: inc - out < 0 ? Color(0xFFF87171) : txt)),
+                    ]),
+                    if (limit > 0) ...[
+                      SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: LinearProgressIndicator(
+                          value: pct.clamp(0.0, 1.0).toDouble(),
+                          minHeight: 6,
+                          backgroundColor: chip2,
+                          color: pct > .9 ? Color(0xFFFF8A91) : pct > .7 ? Color(0xFFFACC15) : greenL,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text('${t('صرفت', 'Spent')} ${(pct * 100).round()}% ${wallet.budget > 0 ? t('من الميزانية', 'of budget') : t('من الدخل', 'of income')}',
+                          style: TextStyle(fontSize: 11, color: mute)),
+                    ],
+                  ],
+                  SizedBox(height: 12),
+                  Row(children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => open(WalletPage(startAdd: 'out')),
+                        child: Container(
+                          height: 38,
+                          decoration: BoxDecoration(color: Color(0xFFB91C1C).withValues(alpha: .18), borderRadius: BorderRadius.circular(12)),
+                          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            Icon(Icons.remove, size: 16, color: Color(0xFFFF8A91)),
+                            SizedBox(width: 6),
+                            Text(t('مصروف', 'Expense'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFFF8A91))),
+                          ]),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => open(WalletPage(startAdd: 'in')),
+                        child: Container(
+                          height: 38,
+                          decoration: BoxDecoration(color: green.withValues(alpha: .18), borderRadius: BorderRadius.circular(12)),
+                          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            Icon(Icons.add, size: 16, color: greenL),
+                            SizedBox(width: 6),
+                            Text(t('دخل', 'Income'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: greenL)),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ]),
+                ]),
+              ),
+
+              // المظهر والعرض
+              label(t('المظهر والعرض', 'Look & display')),
+              Container(
+                margin: EdgeInsets.symmetric(horizontal: 12),
+                padding: EdgeInsets.all(14),
+                decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(16)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text(t('المظهر', 'Theme'), style: TextStyle(fontSize: 13)),
+                  SizedBox(height: 6),
+                  seg([t('داكن', 'Dark'), t('فاتح', 'Light'), t('تلقائي', 'Auto')], s.themeAuto ? 2 : (s.light ? 1 : 0), s.setThemeMode),
+                  SizedBox(height: 12),
+                  Text(t('خط التطبيق', 'App font'), style: TextStyle(fontSize: 13)),
+                  SizedBox(height: 6),
+                  seg([for (final f in quickFonts) f[1] as String], fontIdx, (i) => s.setFontName(quickFonts[i][0] as String), styles: [for (final f in quickFonts) f[2] as TextStyle]),
+                  if (fontIdx < 0)
+                    Padding(padding: EdgeInsets.only(top: 4), child: Text('${t('الخط الحالي', 'Current font')}: ${fontLabelOf(s.font)}', style: TextStyle(fontSize: 11, color: mute))),
+                  SizedBox(height: 12),
+                  Text(t('حجم الخط', 'Font size'), style: TextStyle(fontSize: 13)),
+                  SizedBox(height: 6),
+                  seg([t('صغير', 'Small'), t('متوسط', 'Medium'), t('كبير', 'Large')], sizeIdx, (i) => s.setFont([0.9, 1.0, 1.15][i])),
+                  SizedBox(height: 12),
+                  Container(
+                    padding: EdgeInsets.all(12),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: chip2, borderRadius: BorderRadius.circular(12)),
+                    child: Text(t('ريال مدريد 2 - 1 برشلونة', 'Real Madrid 2 - 1 Barcelona'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  ),
+                ]),
+              ),
+              SizedBox(height: 8),
+              group([
                 settingsItem(Icons.language, t('اللغة', 'Language'), langName(s.lang),
                     () => pickOption<String>(context, t('اللغة', 'Language'), [['ar', 'العربية'], ['ku', 'کوردی'], ['en', 'English']], s.lang, s.setLang)),
-                settingsItem(Icons.contrast, t('المظهر', 'Theme'), s.light ? t('فاتح', 'Light') : t('داكن', 'Dark'),
-                    () => pickOption<bool>(context, t('المظهر', 'Theme'), [[false, t('داكن (الافتراضي)', 'Dark (default)')], [true, t('فاتح', 'Light')]], s.light, s.setLight)),
+                settingsItem(Icons.home_outlined, t('الشاشة الرئيسية', 'Start screen'), tabNames[s.startTab],
+                    () => pickOption<int>(context, t('أول شاشة تفتح', 'Start screen'), [for (var i = 0; i < tabNames.length; i++) [i, tabNames[i]]], s.startTab, s.setStartTab)),
+                settingsItem(Icons.font_download_outlined, t('كل الخطوط', 'All fonts'), fontLabelOf(s.font), () => open(FontPickerPage())),
                 if (!s.light)
-                settingsItem(Icons.palette_outlined, t('تغيير لون الخلفية', 'Background colour'), bgName(),
-                    () => pickOption<String>(context, t('لون الخلفية', 'Background'), [for (final b in bgOptions) [b[0], isEn ? b[2] : L(b[1] as String)]], s.bgChoice, s.setBg)),
-                settingsItem(Icons.font_download_outlined, t('نوع الخط', 'Font'), fontLabelOf(s.font), () => open(FontPickerPage())),
+                  settingsItem(Icons.palette_outlined, t('لون الخلفية', 'Background colour'), bgName(),
+                      () => pickOption<String>(context, t('لون الخلفية', 'Background'), [for (final b in bgOptions) [b[0], isEn ? b[2] : L(b[1] as String)]], s.bgChoice, s.setBg)),
                 settingsItem(Icons.straighten, t('وحدات القياس', 'Units'), unitName(s.units),
                     () => pickOption<String>(context, t('وحدات القياس', 'Units'), [for (final u in ['metric', 'us', 'uk']) [u, unitName(u)]], s.units, s.setUnits)),
                 settingsItem(Icons.access_time, t('نظام الوقت', 'Time format'), s.h24 ? t('24 ساعة', '24-hour') : t('12 ساعة', '12-hour'),
-                    () => pickOption<bool>(context, t('نظام الوقت', 'Time format'), [[true, t('24 ساعة (21:45)', '24-hour (21:45)')], [false, t('12 ساعة (9:45 م)', '12-hour (9:45 PM)')]], s.h24, s.setH24)),
-                settingsItem(Icons.star_outline_rounded, t('نتائجي', 'My scores'), s.myLeagues ? t('فرقي + بطولاتي', 'Teams + leagues') : t('فرقي فقط', 'Teams only'),
-                    () => pickOption<bool>(context, t('شنو يطلع بتبويب نتائجي؟', 'What shows in My scores?'),
-                        [[false, t('الفرق اللي أتابعها والمباريات المنجّمة فقط', 'Followed teams and starred matches only')], [true, t('وكذلك كل مباريات بطولاتي المفضلة', 'Also all matches of my favourite leagues')]], s.myLeagues, s.setMyLeagues)),
-                settingsItem(Icons.block, t('إزالة الإعلانات', 'Remove ads'), t('بدون إعلانات', 'No ads'), () => toast(t('هدف ما بيه إعلانات أصلاً 👍', 'Hadaf has no ads 👍'))),
-                settingsItem(Icons.person_outline, t('الحساب', 'Account'), s.userName.isEmpty ? t('زائر', 'Guest') : s.userName, () => open(AccountPage())),
-                settingsItem(Icons.how_to_reg_outlined, t('تسجيل الحساب', 'Register account'), s.registered ? s.email : t('غير مسجّل', 'Not registered'), () => open(RegisterPage())),
-                settingsItem(Icons.home_outlined, t('اختيار الشاشة الرئيسية', 'Start screen'), tabNames[s.startTab],
-                    () => pickOption<int>(context, t('أول شاشة تفتح', 'Start screen'), [for (var i = 0; i < tabNames.length; i++) [i, tabNames[i]]], s.startTab, s.setStartTab)),
-                settingsItem(Icons.emoji_events_outlined, t('كل البطولات', 'All leagues'), s.hidden.isEmpty ? t('الكل ظاهر', 'All shown') : '${leagues.length - s.hidden.length}/${leagues.length}',
-                    () => open(LeaguesFilterPage())),
-                settingsItem(Icons.article_outlined, t('كل الأخبار', 'All news'), '', () {
-                  s.goTab(0);
-                  Navigator.popUntil(context, (r) => r.isFirst);
-                }),
+                    () => pickOption<bool>(context, t('نظام الوقت', 'Time format'), [[true, t('24 ساعة (21:45)', '24-hour (21:45)')], [false, t('12 ساعة (9:45 م)', '12-hour (9:45 PM)')]], s.h24, s.setH24),
+                    last: true),
+              ]),
+
+              // التنبيهات
+              label(t('التنبيهات', 'Alerts')),
+              group([
+                settingsSwitch(Icons.sports_soccer, t('الأهداف', 'Goals'), s.notify && s.nprefs['goal'] != false, (v) => quickNotif(['goal'], v)),
+                settingsSwitch(Icons.sports, t('بداية ونهاية المباراة', 'Kick-off & full-time'), s.notify && s.nprefs['kick'] != false && s.nprefs['end'] != false, (v) => quickNotif(['kick', 'end'], v)),
+                settingsSwitch(Icons.groups_outlined, t('التشكيلة', 'Line-ups'), s.notify && s.nprefs['lineup'] != false, (v) => quickNotif(['lineup'], v),
+                    sub: t('قبل المباراة بساعة', 'About an hour before kick-off')),
+                settingsSwitch(Icons.style_outlined, t('البطاقات الحمراء', 'Red cards'), s.notify && s.nprefs['red'] != false, (v) => quickNotif(['red'], v)),
+                settingsItem(Icons.tune, t('كل إعدادات الإشعارات', 'All alert settings'), s.notify ? t('مفعّلة', 'On') : t('متوقفة', 'Off'), () => open(NotifySettingsPage()), last: true),
+              ]),
+
+              // عام
+              label(t('عام', 'General')),
+              group([
                 settingsSwitch(Icons.percent, t('الاحتمالات', 'Odds'), s.showOdds, s.setOdds, sub: t('نسب الفوز بصفحة المباراة إذا متوفرة', 'Win odds on the match page when available')),
-                settingsItem(Icons.schedule, t('إعدادات المنطقة الزمنية', 'Time zone'), zoneLabel(s.tz),
+                settingsItem(Icons.schedule, t('المنطقة الزمنية', 'Time zone'), zoneLabel(s.tz),
                     () => pickOption<int?>(context, t('المنطقة الزمنية', 'Time zone'), [for (final z in zones) [z[0], isEn ? z[2] : L(z[1] as String)]], s.tz, s.setTz)),
                 settingsSwitch(Icons.translate, t('ترجمة الأخبار للعربي', 'Translate news to Arabic'), s.translate, s.setTranslate,
                     sub: t('الأخبار الإنجليزية تنترجم تلقائياً', 'English news is translated automatically')),
-                settingsItem(Icons.newspaper, t('إعدادات الأخبار', 'News settings'), '${s.newsLeagues.length} ${t('بطولات', 'leagues')}', () => open(NewsSettingsPage()), last: true),
+                settingsItem(Icons.newspaper, t('إعدادات الأخبار', 'News settings'), '${s.newsLeagues.length} ${t('بطولات', 'leagues')}', () => open(NewsSettingsPage())),
+                settingsItem(Icons.star_outline_rounded, t('نتائجي', 'My scores'), s.myLeagues ? t('فرقي + بطولاتي', 'Teams + leagues') : t('فرقي فقط', 'Teams only'),
+                    () => pickOption<bool>(context, t('شنو يطلع بتبويب نتائجي؟', 'What shows in My scores?'),
+                        [[false, t('الفرق اللي أتابعها والمباريات المنجّمة فقط', 'Followed teams and starred matches only')], [true, t('وكذلك كل مباريات بطولاتي المفضلة', 'Also all matches of my favourite leagues')]], s.myLeagues, s.setMyLeagues)),
+                settingsItem(Icons.emoji_events_outlined, t('كل البطولات', 'All leagues'), s.hidden.isEmpty ? t('الكل ظاهر', 'All shown') : '${leagues.length - s.hidden.length}/${leagues.length}',
+                    () => open(LeaguesFilterPage())),
+                settingsSwitch(Icons.data_saver_on_outlined, t('توفير البيانات', 'Data saver'), s.dataSaver, s.setDataSaver,
+                    sub: t('صور اللاعبين بالواي فاي بس', 'Player photos on Wi-Fi only'), last: true),
               ]),
-              settingsLabel(t('أدواتي', 'My tools')),
-              settingsGroup([
-                settingsItem(Icons.account_balance_wallet_outlined, t('المحفظة', 'Wallet'), t('إدارة الراتب والمصاريف', 'Salary & expenses'), () => open(WalletPage()), last: true),
+
+              // كرة القدم
+              label(t('كرة القدم', 'Football')),
+              group([
+                settingsItem(Icons.menu_book_outlined, t('قوانين اللعبة (FIFA)', 'Laws of the Game (FIFA)'), lawsEdition, () => open(LawsPage())),
+                settingsItem(Icons.star_outline_rounded, t('قيّم التطبيق', 'Rate the app'), s.rating > 0 ? '★' * s.rating : '', () => rateApp(context), last: true),
               ]),
-              settingsLabel(t('كرة القدم', 'Football')),
-              settingsGroup([
-                settingsItem(Icons.menu_book_outlined, t('قانون كرة القدم (فيفا)', 'Laws of the Game (FIFA)'), lawsEdition, () => open(LawsPage()), last: true),
-              ]),
-              settingsLabel(t('حول التطبيق', 'About')),
-              settingsGroup([
+
+              // حول التطبيق
+              label(t('حول التطبيق', 'About')),
+              group([
                 settingsItem(Icons.share_outlined, t('مشاركة التطبيق', 'Share app'), '', () {
                   Clipboard.setData(ClipboardData(text: '$repoUrl/actions'));
                   toast(t('انتسخ رابط التطبيق، الصقه لأي شخص 👌', 'App link copied 👌'));
                 }),
                 settingsItem(Icons.privacy_tip_outlined, t('سياسة الخصوصية', 'Privacy policy'), '', () => open(TextPage(title: t('سياسة الخصوصية', 'Privacy policy'), body: privacyText()))),
                 settingsItem(Icons.gavel_outlined, t('الشروط والأحكام', 'Terms & conditions'), '', () => open(TextPage(title: t('الشروط والأحكام', 'Terms & conditions'), body: termsText()))),
-                settingsItem(Icons.mail_outline, t('أرسل ملاحظاتك إلينا', 'Send us feedback'), '', () => open(FeedbackPage()), last: true),
+                settingsItem(Icons.mail_outline, t('أرسل ملاحظاتك إلينا', 'Send us feedback'), '', () => open(FeedbackPage())),
+                settingsItem(Icons.delete_outline, t('مسح الذاكرة المؤقتة', 'Clear cache'), cacheSize(), () async {
+                  PaintingBinding.instance.imageCache.clear();
+                  PaintingBinding.instance.imageCache.clearLiveImages();
+                  await PhotoResolver.clear();
+                  if (mounted) setState(() {});
+                  toast(t('انمسحت الذاكرة المؤقتة ✓', 'Cache cleared ✓'));
+                }, last: true),
               ]),
-              Padding(padding: EdgeInsets.all(8), child: Text('${t('هدف · الإصدار', 'Hadaf · Version')} $appVersion', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: faint))),
+              Padding(padding: EdgeInsets.all(14), child: Text('${t('هدف · الإصدار', 'Hadaf · Version')} $appVersion', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: faint))),
             ]),
           ),
         ]),
       ),
     );
+  }
+
+  String cacheSize() {
+    final b = PaintingBinding.instance.imageCache.currentSizeBytes;
+    final mb = b / (1024 * 1024);
+    return mb < .1 ? '0 MB' : '${mb.toStringAsFixed(mb < 10 ? 1 : 0)} MB';
+  }
+
+  // تقييم التطبيق: 5 نجوم
+  void rateApp(BuildContext context) {
+    var r = store.rating;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, ss) => AlertDialog(
+          backgroundColor: card,
+          title: Text(t('شكد يعجبك هدف؟', 'How do you like Hadaf?'), textAlign: TextAlign.center),
+          content: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (var i = 1; i <= 5; i++)
+              IconButton(
+                onPressed: () => ss(() => r = i),
+                icon: Icon(i <= r ? Icons.star_rounded : Icons.star_outline_rounded, size: 34, color: Color(0xFFF5C518)),
+                tooltip: '$i',
+              ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(t('إلغاء', 'Cancel'), style: TextStyle(color: mute))),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white),
+              onPressed: r == 0
+                  ? null
+                  : () {
+                      store.setRating(r);
+                      Navigator.pop(ctx);
+                      if (r >= 4) {
+                        toast(t('شكراً! 💚', 'Thank you! 💚'));
+                      } else {
+                        Navigator.push(context, MaterialPageRoute(builder: (_) => FeedbackPage()));
+                      }
+                    },
+              child: Text(t('إرسال', 'Submit')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // تشغيل نوع تنبيه من الإعدادات مباشرة
+  void quickNotif(List<String> keys, bool v) {
+    if (v && !store.notify) store.setNotify(true);
+    for (final k in keys) {
+      store.setNPref(k, v);
+    }
   }
 }
 
@@ -3286,21 +3671,27 @@ class _LawsPageState extends State<LawsPage> {
 const walletCats = <List<dynamic>>[
   // [المفتاح، عربي، إنجليزي، أيقونة، لون]
   ['food', 'طعام', 'Food', Icons.restaurant, 0xFFF59E0B],
-  ['transport', 'مواصلات', 'Transport', Icons.directions_car, 0xFF3B82F6],
+  ['transport', 'نقل', 'Transport', Icons.directions_car, 0xFF3B82F6],
   ['bills', 'فواتير', 'Bills', Icons.receipt_long, 0xFF8B5CF6],
   ['rent', 'إيجار', 'Rent', Icons.home_outlined, 0xFFEC4899],
   ['shopping', 'تسوق', 'Shopping', Icons.shopping_bag_outlined, 0xFF14B8A6],
   ['health', 'صحة', 'Health', Icons.medical_services_outlined, 0xFFEF4444],
   ['education', 'تعليم', 'Education', Icons.school_outlined, 0xFF6366F1],
-  ['fun', 'ترفيه', 'Entertainment', Icons.sports_esports_outlined, 0xFF22C55E],
+  ['fun', 'ترفيه', 'Fun', Icons.sports_esports_outlined, 0xFF22C55E],
   ['family', 'عائلة', 'Family', Icons.family_restroom, 0xFFF97316],
   ['other', 'أخرى', 'Other', Icons.more_horiz, 0xFF94A3B8],
 ];
 const walletInCats = <List<dynamic>>[
-  ['salary', 'راتب', 'Salary', Icons.work_outline, 0xFF22C55E],
-  ['bonus', 'مكافأة', 'Bonus', Icons.card_giftcard, 0xFF10B981],
-  ['extra', 'دخل إضافي', 'Extra income', Icons.trending_up, 0xFF06B6D4],
+  ['salary', 'راتب', 'Salary', Icons.payments_outlined, 0xFF22C55E],
+  ['bonus', 'مكافأة', 'Bonus', Icons.card_giftcard, 0xFFEAB308],
+  ['extra', 'عمل حر', 'Freelance', Icons.work_outline, 0xFF06B6D4],
+  ['familyIn', 'عائلة', 'Family', Icons.family_restroom, 0xFFF97316],
   ['otherIn', 'أخرى', 'Other', Icons.more_horiz, 0xFF94A3B8],
+];
+const walletMethods = [
+  ['cash', 'نقد', 'Cash'],
+  ['card', 'بطاقة', 'Card'],
+  ['transfer', 'تحويل', 'Transfer'],
 ];
 
 List<dynamic> walletCat(String k) => [...walletCats, ...walletInCats].firstWhere((c) => c[0] == k, orElse: () => walletCats.last);
@@ -3309,13 +3700,22 @@ String walletCatName(String k) {
   return t(c[1] as String, c[2] as String);
 }
 
+String walletMethodName(String k) {
+  for (final m in walletMethods) {
+    if (m[0] == k) return t(m[1], m[2]);
+  }
+  return '';
+}
+
+double parseAmount(String s) =>
+    double.tryParse(s.replaceAll(',', '').replaceAll('٫', '.').trim().replaceAllMapped(RegExp('[٠-٩]'), (m) => '${'٠١٢٣٤٥٦٧٨٩'.indexOf(m[0]!)}')) ?? 0;
+
 class Wallet extends ChangeNotifier {
   String currency = 'IQD'; // IQD أو USD
-  double salary = 0; // الراتب الشهري الثابت
-  bool autoSalary = true; // ينضاف تلقائياً كل شهر
-  double budget = 0; // حد المصاريف الشهري (اختياري)
-  List<Map<String, dynamic>> tx = []; // {id, type: in/out, amount, cat, note, date}
-  Set<String> salaryMonths = {};
+  double budget = 0; // ميزانية الشهر (اختياري)
+  List<Map<String, dynamic>> tx = []; // {id, type: in/out, amount, cat, note, date, method}
+  List<Map<String, dynamic>> bills = []; // فواتير شهرية {id, name, amount, day, cat}
+  Map<String, dynamic>? goal; // هدف ادخار {name, target, saved}
   bool loaded = false;
 
   static String monthKey(DateTime d) => '${d.year}-${two(d.month)}';
@@ -3328,11 +3728,10 @@ class Wallet extends ChangeNotifier {
       if (raw != null) {
         final j = jsonDecode(raw) as Map;
         currency = '${j['currency'] ?? 'IQD'}';
-        salary = (j['salary'] as num?)?.toDouble() ?? 0;
-        autoSalary = j['autoSalary'] != false;
         budget = (j['budget'] as num?)?.toDouble() ?? 0;
         tx = [for (final x in (j['tx'] as List? ?? [])) Map<String, dynamic>.from(x as Map)];
-        salaryMonths = {for (final x in (j['salaryMonths'] as List? ?? [])) '$x'};
+        bills = [for (final x in (j['bills'] as List? ?? [])) Map<String, dynamic>.from(x as Map)];
+        goal = j['goal'] is Map ? Map<String, dynamic>.from(j['goal'] as Map) : null;
       }
     } catch (_) {}
     loaded = true;
@@ -3343,21 +3742,21 @@ class Wallet extends ChangeNotifier {
     notifyListeners();
     try {
       final p = await SharedPreferences.getInstance();
-      await p.setString(
-          'wallet', jsonEncode({'currency': currency, 'salary': salary, 'autoSalary': autoSalary, 'budget': budget, 'tx': tx, 'salaryMonths': salaryMonths.toList()}));
+      await p.setString('wallet', jsonEncode({'currency': currency, 'budget': budget, 'tx': tx, 'bills': bills, 'goal': goal}));
     } catch (_) {}
   }
 
-  void add(String type, double amount, String cat, String note, DateTime date) {
-    tx.add({'id': '${DateTime.now().microsecondsSinceEpoch}', 'type': type, 'amount': amount, 'cat': cat, 'note': note, 'date': date.toIso8601String()});
-    if (type == 'in' && cat == 'salary') salaryMonths.add(monthKey(date));
+  String _id() => '${DateTime.now().microsecondsSinceEpoch}';
+
+  void add(String type, double amount, String cat, String note, DateTime date, {String method = 'cash'}) {
+    tx.add({'id': _id(), 'type': type, 'amount': amount, 'cat': cat, 'note': note, 'date': date.toIso8601String(), 'method': method});
     save();
   }
 
-  void update(String id, String type, double amount, String cat, String note, DateTime date) {
+  void update(String id, String type, double amount, String cat, String note, DateTime date, {String method = 'cash'}) {
     final i = tx.indexWhere((x) => x['id'] == id);
     if (i < 0) return;
-    tx[i] = {'id': id, 'type': type, 'amount': amount, 'cat': cat, 'note': note, 'date': date.toIso8601String()};
+    tx[i] = {'id': id, 'type': type, 'amount': amount, 'cat': cat, 'note': note, 'date': date.toIso8601String(), 'method': method};
     save();
   }
 
@@ -3391,7 +3790,7 @@ String money(num v, {bool sign = false}) {
   s = parts.length > 1 && parts[1] != '00' ? '$whole.${parts[1]}' : whole;
   final cur = c == 'USD' ? r'$' : t('د.ع', 'IQD');
   final out = c == 'USD' ? '$cur$s' : '$s $cur';
-  return '${neg ? '-' : (sign ? '+' : '')}$out';
+  return '${neg ? '−' : (sign ? '+' : '')}$out';
 }
 
 String monthTitle(String k) {
@@ -3399,20 +3798,36 @@ String monthTitle(String k) {
   return '${isEn ? enMonths[m - 1] : L(arMonths[m - 1])} $y';
 }
 
+String dayTitle(DateTime d) {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final x = DateTime(d.year, d.month, d.day);
+  if (x == today) return t('اليوم', 'Today');
+  if (x == today.subtract(Duration(days: 1))) return t('أمس', 'Yesterday');
+  return '${wd(d)} ${d.day} ${isEn ? enMonths[d.month - 1] : L(arMonths[d.month - 1])}';
+}
+
 class WalletPage extends StatefulWidget {
-  WalletPage({super.key});
+  final String? startAdd; // يفتح الإضافة مباشرة: in أو out
+  WalletPage({super.key, this.startAdd});
   @override
   State<WalletPage> createState() => _WalletPageState();
 }
 
 class _WalletPageState extends State<WalletPage> {
   String month = Wallet.monthKey(DateTime.now());
+  String filter = 'all';
 
   @override
   void initState() {
     super.initState();
     wallet.addListener(_r);
     wallet.load();
+    if (widget.startAdd != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) openEditor(context, type0: widget.startAdd!);
+      });
+    }
   }
 
   @override
@@ -3430,173 +3845,255 @@ class _WalletPageState extends State<WalletPage> {
     setState(() => month = Wallet.monthKey(DateTime(y, m + d, 1)));
   }
 
+  Widget navBtn(IconData i, VoidCallback? onTap, String label) => Semantics(
+        label: label,
+        button: true,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(10)),
+            child: Icon(i, size: 18, color: onTap == null ? faint : gray),
+          ),
+        ),
+      );
+
+  Widget tile(String label, String value, {Color? c}) => Expanded(
+        child: Container(
+          padding: EdgeInsets.all(10),
+          decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(14)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: mute)),
+            SizedBox(height: 3),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(value, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c ?? txt)),
+            ),
+          ]),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final inc = wallet.sum(month, 'in'), out = wallet.sum(month, 'out');
     final left = inc - out;
-    final list = wallet.ofMonth(month);
-    final isNow = month == Wallet.monthKey(DateTime.now());
-    // المصاريف حسب الفئة
+    final all = wallet.ofMonth(month);
+    final list = all.where((x) => filter == 'all' || x['type'] == filter).toList();
+    final now = DateTime.now();
+    final isNow = month == Wallet.monthKey(now);
+    final y = int.parse(month.substring(0, 4)), m = int.parse(month.substring(5, 7));
+    final daysIn = DateTime(y, m + 1, 0).day;
+    final isPast = DateTime(y, m, 1).isBefore(DateTime(now.year, now.month, 1));
+    final elapsed = isNow ? now.day : (isPast ? daysIn : 0);
+    final daysLeft = isNow ? daysIn - now.day : (isPast ? 0 : daysIn);
+    final budgetPct = wallet.budget > 0 ? out / wallet.budget : 0.0;
+    // المصروف حسب الفئة
     final byCat = <String, double>{};
-    for (final x in list.where((x) => x['type'] == 'out')) {
-      byCat[x['cat']] = (byCat[x['cat']] ?? 0) + (x['amount'] as num).toDouble();
+    for (final x in all.where((x) => x['type'] == 'out')) {
+      final k = '${x['cat']}';
+      byCat[k] = (byCat[k] ?? 0) + (x['amount'] as num).toDouble();
     }
     final cats = byCat.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
-    final limit = wallet.budget > 0 ? wallet.budget : inc;
-    final pct = limit <= 0 ? 0.0 : (out / limit).clamp(0.0, 1.0).toDouble();
+    final top = cats.take(5).map((e) => MapEntry(e.key, e.value)).toList();
+    final rest = cats.skip(5).fold(0.0, (a, e) => a + e.value);
+    if (rest > 0) top.add(MapEntry('other', rest));
     // تجميع العمليات حسب اليوم
     final days = <String, List<Map<String, dynamic>>>{};
     for (final x in list) {
       days.putIfAbsent('${x['date']}'.substring(0, 10), () => []).add(x);
     }
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: green,
-        foregroundColor: Colors.white,
-        onPressed: () => openEditor(context),
-        icon: Icon(Icons.add),
-        label: Text(t('إضافة', 'Add'), style: TextStyle(fontWeight: FontWeight.w600)),
-      ),
       body: SafeArea(
         child: Column(children: [
-          Row(children: [
-            IconButton(onPressed: () => Navigator.pop(context), icon: Icon(isEn ? Icons.arrow_back : Icons.arrow_forward)),
-            Expanded(child: Text(t('المحفظة', 'Wallet'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600))),
-            IconButton(tooltip: t('سجل الأشهر', 'Monthly history'), onPressed: () => openHistory(context), icon: Icon(Icons.calendar_month_outlined)),
-            IconButton(tooltip: t('إعدادات المحفظة', 'Wallet settings'), onPressed: () => openSettings(context), icon: Icon(Icons.tune)),
-          ]),
-          // اختيار الشهر
+          FlagStrip(),
+          // الشريط العلوي: رجوع، العنوان، الشهر
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: 8),
+            padding: EdgeInsets.fromLTRB(4, 6, 8, 0),
             child: Row(children: [
-              IconButton(onPressed: () => shiftMonth(-1), icon: Icon(isEn ? Icons.chevron_left : Icons.chevron_right)),
-              Expanded(
-                child: Column(children: [
-                  Text(monthTitle(month), textAlign: TextAlign.center, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                  if (!isNow)
-                    GestureDetector(
-                      onTap: () => setState(() => month = Wallet.monthKey(DateTime.now())),
-                      child: Text(t('ارجع للشهر الحالي', 'Back to this month'), style: TextStyle(fontSize: 11, color: greenL)),
-                    ),
-                ]),
+              IconButton(onPressed: () => Navigator.pop(context), icon: Icon(isEn ? Icons.arrow_back : Icons.arrow_forward), tooltip: t('رجوع', 'Back')),
+              Expanded(child: Text(t('المحفظة', 'Wallet'), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600))),
+              IconButton(onPressed: () => openSettings(context), icon: Icon(Icons.tune, size: 21, color: gray), tooltip: t('إعدادات المحفظة', 'Wallet settings')),
+              navBtn(isEn ? Icons.chevron_left : Icons.chevron_right, () => shiftMonth(-1), t('الشهر السابق', 'Previous month')),
+              GestureDetector(
+                onTap: () => openHistory(context),
+                child: Container(
+                  constraints: BoxConstraints(minWidth: 104),
+                  padding: EdgeInsets.symmetric(horizontal: 6),
+                  alignment: Alignment.center,
+                  child: Text(monthTitle(month), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                ),
               ),
-              IconButton(onPressed: isNow ? null : () => shiftMonth(1), icon: Icon(isEn ? Icons.chevron_right : Icons.chevron_left)),
+              navBtn(isEn ? Icons.chevron_right : Icons.chevron_left, isNow ? null : () => shiftMonth(1), t('الشهر التالي', 'Next month')),
             ]),
           ),
           Expanded(
-            child: ListView(padding: EdgeInsets.fromLTRB(12, 4, 12, 96), children: [
+            child: ListView(padding: EdgeInsets.fromLTRB(12, 10, 12, 16), children: [
               // بطاقة الرصيد
               Container(
-                padding: EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: [Color(0xFF15803D), Color(0xFF0F5132)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-                  borderRadius: BorderRadius.circular(22),
-                  boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 10, offset: Offset(0, 4))],
-                ),
+                padding: EdgeInsets.all(16),
+                decoration: BoxDecoration(color: Color(0xFF14532D), borderRadius: BorderRadius.circular(20)),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Icon(Icons.account_balance_wallet_outlined, color: Colors.white70, size: 18),
-                    SizedBox(width: 6),
-                    Text(t('المتبقي', 'Remaining'), style: TextStyle(color: Colors.white70, fontSize: 13)),
-                  ]),
-                  SizedBox(height: 6),
+                  Text(t('المتبقي', 'Remaining'), style: TextStyle(fontSize: 12.5, color: Color(0xFFBFE3CB))),
+                  SizedBox(height: 2),
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: AlignmentDirectional.centerStart,
-                    child: Text(money(left),
-                        textDirection: TextDirection.ltr, style: TextStyle(color: left < 0 ? Color(0xFFFFB4B4) : Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
+                    child: Text(money(left), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: left < 0 ? Color(0xFFFFB4B4) : Colors.white)),
                   ),
-                  if (limit > 0) ...[
-                  SizedBox(height: 14),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      value: pct,
-                      minHeight: 8,
-                      backgroundColor: Colors.white24,
-                      color: pct >= 1 ? Color(0xFFEF4444) : pct > .8 ? Color(0xFFF59E0B) : Colors.white,
-                    ),
-                  ),
-                  SizedBox(height: 6),
-                  Text(
-                    '${t('صرفت', 'Spent')} ${(out / limit * 100).round()}% ${wallet.budget > 0 ? t('من الميزانية', 'of budget') : t('من الدخل', 'of income')}',
-                    style: TextStyle(color: Colors.white70, fontSize: 11.5),
-                  ),
-                  ],
-                  SizedBox(height: 14),
+                  SizedBox(height: 12),
                   Row(children: [
-                    Expanded(child: summaryBox(Icons.south_west, t('الدخل', 'Income'), money(inc), Color(0xFF86EFAC))),
-                    SizedBox(width: 10),
-                    Expanded(child: summaryBox(Icons.north_east, t('المصاريف', 'Expenses'), money(out), Color(0xFFFCA5A5))),
+                    Expanded(child: balBox(Icons.south_west, t('الدخل', 'Income'), money(inc), Color(0xFF3DD17A))),
+                    SizedBox(width: 8),
+                    Expanded(child: balBox(Icons.north_east, t('المصروف', 'Expenses'), money(out), Color(0xFFFF9AA0))),
                   ]),
+                  if (wallet.budget > 0) ...[
+                    SizedBox(height: 12),
+                    Row(children: [
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(children: [
+                            TextSpan(text: '${t('ميزانية الشهر', 'Monthly budget')} · '),
+                            TextSpan(text: money(wallet.budget)),
+                          ]),
+                          style: TextStyle(fontSize: 11.5, color: Color(0xFFBFE3CB)),
+                        ),
+                      ),
+                      Text('${t('صرفت', 'Spent')} ${(budgetPct * 100).round()}%', style: TextStyle(fontSize: 11.5, color: Color(0xFFBFE3CB))),
+                    ]),
+                    SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: budgetPct.clamp(0.0, 1.0).toDouble(),
+                        minHeight: 7,
+                        backgroundColor: Colors.black.withValues(alpha: .25),
+                        color: budgetPct > .9 ? Color(0xFFFF8A91) : budgetPct > .7 ? Color(0xFFFACC15) : Color(0xFF3DD17A),
+                      ),
+                    ),
+                  ],
                 ]),
               ),
-              // المصاريف حسب الفئة
-              if (cats.isNotEmpty) ...[
-                SizedBox(height: 16),
-                Text(t('وين راحت فلوسك', 'Where your money went'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                SizedBox(height: 8),
-                boxCard(
-                  padding: EdgeInsets.fromLTRB(14, 10, 14, 10),
-                  child: Column(children: [
-                    // شريط ملون واحد لكل الفئات
+              // أرقام سريعة
+              if (inc > 0 || out > 0) ...[
+                SizedBox(height: 10),
+                Row(children: [
+                  tile(t('معدل الصرف اليومي', 'Daily average'), elapsed == 0 ? '—' : money(out / elapsed)),
+                  SizedBox(width: 8),
+                  tile(t('أيام متبقية', 'Days left'), '$daysLeft'),
+                  SizedBox(width: 8),
+                  tile(t('التوفير', 'Saved'), inc > 0 ? '${math.max(0, ((inc - out) / inc * 100).round())}%' : '—', c: greenL),
+                ]),
+              ],
+              // المصروف حسب الفئة
+              if (top.isNotEmpty)
+                Container(
+                  margin: EdgeInsets.only(top: 10),
+                  padding: EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(16)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text(t('المصروف حسب الفئة', 'Spending by category'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                    SizedBox(height: 10),
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(5),
                       child: SizedBox(
-                        height: 12,
+                        height: 10,
                         child: Row(children: [
-                          for (final c in cats) Expanded(flex: math.max(1, (c.value / out * 1000).round()), child: Container(color: Color(walletCat(c.key)[4] as int))),
+                          for (var i = 0; i < top.length; i++) ...[
+                            if (i > 0) SizedBox(width: 2),
+                            Expanded(flex: math.max(1, (top[i].value / out * 1000).round()), child: Container(color: Color(walletCat(top[i].key)[4] as int))),
+                          ],
                         ]),
                       ),
                     ),
-                    SizedBox(height: 8),
-                    for (final c in cats)
-                      Padding(
-                        padding: EdgeInsets.symmetric(vertical: 6),
-                        child: Row(children: [
-                          Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(color: Color(walletCat(c.key)[4] as int).withValues(alpha: .18), shape: BoxShape.circle),
-                            child: Icon(walletCat(c.key)[3] as IconData, size: 17, color: Color(walletCat(c.key)[4] as int)),
+                    SizedBox(height: 12),
+                    Wrap(runSpacing: 8, children: [
+                      for (final e in top)
+                        FractionallySizedBox(
+                          widthFactor: .5,
+                          child: Padding(
+                            padding: EdgeInsetsDirectional.only(end: 12),
+                            child: Row(children: [
+                              Container(width: 8, height: 8, decoration: BoxDecoration(color: Color(walletCat(e.key)[4] as int), shape: BoxShape.circle)),
+                              SizedBox(width: 6),
+                              Expanded(child: Text(walletCatName(e.key), style: TextStyle(fontSize: 12))),
+                              Text('${(e.value / out * 100).round()}%', style: TextStyle(fontSize: 12, color: mute)),
+                            ]),
                           ),
-                          SizedBox(width: 10),
-                          Expanded(child: Text(walletCatName(c.key), style: TextStyle(fontSize: 13.5))),
-                          Text('${(c.value / out * 100).round()}%', style: TextStyle(fontSize: 12, color: mute)),
-                          SizedBox(width: 10),
-                          Text(money(c.value), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                        ]),
-                      ),
+                        ),
+                    ]),
                   ]),
                 ),
-              ],
+              // الفواتير القادمة وهدف الادخار
+              SizedBox(height: 10),
+              IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(child: billsCard(context)),
+                  SizedBox(width: 8),
+                  Expanded(child: goalCard(context)),
+                ]),
+              ),
               // العمليات
-              SizedBox(height: 16),
-              Text(t('العمليات', 'Transactions'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-              SizedBox(height: 8),
+              Padding(
+                padding: EdgeInsets.fromLTRB(2, 16, 2, 8),
+                child: Row(children: [
+                  Text(t('العمليات', 'Transactions'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  Spacer(),
+                  Container(
+                    padding: EdgeInsets.all(3),
+                    decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(12)),
+                    child: Row(children: [
+                      for (final f in [
+                        ['all', t('الكل', 'All')],
+                        ['out', t('مصروف', 'Expense')],
+                        ['in', t('دخل', 'Income')],
+                      ])
+                        GestureDetector(
+                          onTap: () => setState(() => filter = f[0]),
+                          child: Container(
+                            height: 28,
+                            padding: EdgeInsets.symmetric(horizontal: 10),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(color: filter == f[0] ? green : Colors.transparent, borderRadius: BorderRadius.circular(9)),
+                            child: Text(f[1], style: TextStyle(fontSize: 12, color: filter == f[0] ? Colors.white : mute)),
+                          ),
+                        ),
+                    ]),
+                  ),
+                ]),
+              ),
               if (list.isEmpty)
-                Padding(
-                  padding: EdgeInsets.symmetric(vertical: 30),
-                  child: Column(children: [
-                    Icon(Icons.receipt_long_outlined, size: 44, color: mute),
-                    SizedBox(height: 8),
-                    Text(t('ماكو عمليات بهذا الشهر. اضغط "إضافة" حتى تنزّل دخل أو مصروف.', 'No transactions this month. Tap "Add" to record income or an expense.'),
-                        textAlign: TextAlign.center, style: TextStyle(color: mute, fontSize: 13)),
+                Container(
+                  padding: EdgeInsets.symmetric(vertical: 30, horizontal: 16),
+                  decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(16)),
+                  child: Text(t('ما اكو عمليات بهذا الشهر', 'No transactions this month'), textAlign: TextAlign.center, style: TextStyle(color: mute, fontSize: 13)),
+                )
+              else
+                Container(
+                  decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(16)),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    for (final d in days.keys) ...[
+                      Container(
+                        color: Colors.black.withValues(alpha: .12),
+                        padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        child: Text(dayTitle(DateTime.parse(d)), style: TextStyle(fontSize: 11.5, color: mute)),
+                      ),
+                      for (final x in days[d]!) txRow(x),
+                    ],
                   ]),
                 ),
-              for (final d in days.keys) ...[
-                Padding(
-                  padding: EdgeInsets.fromLTRB(4, 6, 4, 6),
-                  child: Text(() {
-                    final dt = DateTime.parse(d);
-                    return '${wd(dt)} ${dt.day} ${isEn ? enMonths[dt.month - 1] : L(arMonths[dt.month - 1])}';
-                  }(), style: TextStyle(fontSize: 12, color: mute)),
-                ),
-                boxCard(
-                  margin: EdgeInsets.only(bottom: 8),
-                  child: Column(children: [for (final x in days[d]!) txRow(x)]),
-                ),
-              ],
+            ]),
+          ),
+          // أزرار الإضافة ثابتة تحت
+          Container(
+            padding: EdgeInsets.fromLTRB(12, 10, 12, 14),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: divider))),
+            child: Row(children: [
+              Expanded(child: bigBtn(Icons.remove, t('مصروف', 'Expense'), Color(0xFFB91C1C), () => openEditor(context, type0: 'out'))),
+              SizedBox(width: 10),
+              Expanded(child: bigBtn(Icons.add, t('دخل', 'Income'), green, () => openEditor(context, type0: 'in'))),
             ]),
           ),
         ]),
@@ -3604,216 +4101,550 @@ class _WalletPageState extends State<WalletPage> {
     );
   }
 
-  Widget summaryBox(IconData i, String label, String value, Color c) => Container(
+  Widget bigBtn(IconData i, String label, Color c, VoidCallback onTap) => FilledButton(
+        style: FilledButton.styleFrom(backgroundColor: c, foregroundColor: Colors.white, minimumSize: Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+        onPressed: onTap,
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(i, size: 18), SizedBox(width: 6), Text(label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600))]),
+      );
+
+  Widget balBox(IconData i, String label, String value, Color c) => Container(
         padding: EdgeInsets.all(10),
-        decoration: BoxDecoration(color: Colors.white.withValues(alpha: .12), borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: .08), borderRadius: BorderRadius.circular(14)),
         child: Row(children: [
-          Container(width: 28, height: 28, decoration: BoxDecoration(color: c.withValues(alpha: .25), shape: BoxShape.circle), child: Icon(i, size: 16, color: c)),
+          Container(width: 28, height: 28, decoration: BoxDecoration(color: c.withValues(alpha: .2), shape: BoxShape.circle), child: Icon(i, size: 15, color: c)),
           SizedBox(width: 8),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label, style: TextStyle(color: Colors.white70, fontSize: 11)),
+              Text(label, style: TextStyle(fontSize: 11, color: Color(0xFFBFE3CB))),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,
-                child: Text(value, textDirection: TextDirection.ltr, style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
+                child: Text(value, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white)),
               ),
             ]),
           ),
         ]),
       );
 
+  // الفواتير القادمة
+  Widget billsCard(BuildContext context) {
+    final now = DateTime.now();
+    int daysTo(int day) {
+      var d = DateTime(now.year, now.month, math.min(day, DateTime(now.year, now.month + 1, 0).day));
+      if (d.isBefore(DateTime(now.year, now.month, now.day))) d = DateTime(now.year, now.month + 1, math.min(day, DateTime(now.year, now.month + 2, 0).day));
+      return d.difference(DateTime(now.year, now.month, now.day)).inDays;
+    }
+
+    final bs = [...wallet.bills]..sort((a, b) => daysTo(a['day'] as int).compareTo(daysTo(b['day'] as int)));
+    return Container(
+      padding: EdgeInsets.all(12),
+      decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(16)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Text(t('الفواتير القادمة', 'Upcoming bills'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+          GestureDetector(onTap: () => openBill(context), child: Icon(Icons.add_circle_outline, size: 18, color: greenL)),
+        ]),
+        SizedBox(height: 6),
+        if (bs.isEmpty)
+          GestureDetector(
+            onTap: () => openBill(context),
+            child: Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text(t('أضف فاتورة شهرية', 'Add a monthly bill'), style: TextStyle(fontSize: 11.5, color: mute))),
+          ),
+        for (final b in bs.take(4))
+          InkWell(
+            onTap: () => openBill(context, edit: b),
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 5),
+              child: Row(children: [
+                Expanded(child: Text('${b['name']} · ${money(b['amount'] as num)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5))),
+                SizedBox(width: 4),
+                Text(
+                  daysTo(b['day'] as int) == 0 ? t('اليوم', 'Today') : t('بعد ${daysTo(b['day'] as int)} أيام', 'in ${daysTo(b['day'] as int)} d'),
+                  style: TextStyle(fontSize: 11, color: Color(0xFFFACC15)),
+                ),
+              ]),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  // هدف الادخار
+  Widget goalCard(BuildContext context) {
+    final g = wallet.goal;
+    final target = (g?['target'] as num?)?.toDouble() ?? 0, saved = (g?['saved'] as num?)?.toDouble() ?? 0;
+    final p = target > 0 ? (saved / target).clamp(0.0, 1.0).toDouble() : 0.0;
+    return InkWell(
+      onTap: () => openGoal(context),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: EdgeInsets.all(12),
+        decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(16)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Expanded(child: Text(t('هدف الادخار', 'Savings goal'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+            Icon(g == null ? Icons.add_circle_outline : Icons.edit_outlined, size: 17, color: greenL),
+          ]),
+          if (g == null)
+            Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text(t('حدد هدف وتابع شكد جمعت', 'Set a goal and track it'), style: TextStyle(fontSize: 11.5, color: mute)))
+          else ...[
+            SizedBox(height: 4),
+            Text('${g['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: mute)),
+            SizedBox(height: 8),
+            Text('${(p * 100).round()}%', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+            SizedBox(height: 6),
+            ClipRRect(borderRadius: BorderRadius.circular(3), child: LinearProgressIndicator(value: p, minHeight: 6, backgroundColor: chip2, color: greenL)),
+            SizedBox(height: 6),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text('${money(saved)} / ${money(target)}', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 10.5, color: mute)),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
+
   Widget txRow(Map<String, dynamic> x) {
     final c = walletCat('${x['cat']}');
+    final col = Color(c[4] as int);
     final isIn = x['type'] == 'in';
     final note = '${x['note'] ?? ''}';
+    final method = walletMethodName('${x['method'] ?? ''}');
+    final sub = [if (note.isNotEmpty) note, if (method.isNotEmpty) method].join(' · ');
     return Dismissible(
       key: ValueKey(x['id']),
       direction: DismissDirection.endToStart,
-      background: Container(
-        alignment: AlignmentDirectional.centerEnd,
-        padding: EdgeInsets.symmetric(horizontal: 20),
-        color: Color(0xFFEF4444),
-        child: Icon(Icons.delete_outline, color: Colors.white),
-      ),
-      confirmDismiss: (_) async =>
-          await showDialog<bool>(
-            context: context,
-            builder: (_) => AlertDialog(
-              backgroundColor: card,
-              title: Text(t('حذف العملية؟', 'Delete transaction?')),
-              content: Text('${walletCatName('${x['cat']}')} · ${money(x['amount'] as num)}'),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t('إلغاء', 'Cancel'), style: TextStyle(color: mute))),
-                TextButton(onPressed: () => Navigator.pop(context, true), child: Text(t('حذف', 'Delete'), style: TextStyle(color: Color(0xFFEF4444)))),
-              ],
-            ),
-          ) ==
-          true,
+      background: Container(alignment: AlignmentDirectional.centerEnd, padding: EdgeInsets.symmetric(horizontal: 20), color: Color(0xFFEF4444), child: Icon(Icons.delete_outline, color: Colors.white)),
+      confirmDismiss: (_) => confirmDelete(x),
       onDismissed: (_) => wallet.remove('${x['id']}'),
       child: InkWell(
         onTap: () => openEditor(context, edit: x),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: divider.withValues(alpha: .6)))),
           child: Row(children: [
             Container(
               width: 38,
               height: 38,
-              decoration: BoxDecoration(color: Color(c[4] as int).withValues(alpha: .18), shape: BoxShape.circle),
-              child: Icon(c[3] as IconData, size: 19, color: Color(c[4] as int)),
+              decoration: BoxDecoration(color: col.withValues(alpha: .14), borderRadius: BorderRadius.circular(12)),
+              child: Icon(c[3] as IconData, size: 18, color: col),
             ),
             SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(walletCatName('${x['cat']}'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
-                if (note.isNotEmpty) Text(note, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: mute)),
+                Text(walletCatName('${x['cat']}'), style: TextStyle(fontSize: 13.5)),
+                if (sub.isNotEmpty) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: mute)),
               ]),
             ),
             Text(money((x['amount'] as num) * (isIn ? 1 : -1), sign: true),
-                textDirection: TextDirection.ltr, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: isIn ? greenL : Color(0xFFF87171))),
+                textDirection: TextDirection.ltr, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: isIn ? greenL : Color(0xFFFF8A91))),
           ]),
         ),
       ),
     );
   }
 
-  // إضافة أو تعديل عملية
-  void openEditor(BuildContext context, {Map<String, dynamic>? edit}) {
-    var type = '${edit?['type'] ?? 'out'}';
-    var cat = '${edit?['cat'] ?? 'food'}';
+  Future<bool> confirmDelete(Map<String, dynamic> x) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: card,
+          title: Text(t('حذف العملية؟', 'Delete transaction?')),
+          content: Text('${walletCatName('${x['cat']}')} · ${money(x['amount'] as num)}'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(t('إلغاء', 'Cancel'), style: TextStyle(color: mute))),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(t('حذف', 'Delete'), style: TextStyle(color: Color(0xFFEF4444)))),
+          ],
+        ),
+      ) ==
+      true;
+
+  Widget sheetFrame(BuildContext ctx, Widget child) => Directionality(
+        textDirection: isEn ? TextDirection.ltr : TextDirection.rtl,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(14, 8, 14, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+          child: SingleChildScrollView(child: child),
+        ),
+      );
+
+  Widget handle() => Center(child: Container(width: 40, height: 4, margin: EdgeInsets.only(bottom: 10), decoration: BoxDecoration(color: divider, borderRadius: BorderRadius.circular(2))));
+
+  InputDecoration fieldDeco(String hint, IconData i) => InputDecoration(
+        hintText: hint,
+        hintStyle: TextStyle(fontSize: 12.5, color: mute),
+        prefixIcon: Icon(i, size: 18, color: mute),
+        isDense: true,
+        filled: true,
+        fillColor: chip2,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+      );
+
+  // إضافة أو تعديل عملية: لوحة أرقام، فئات، طريقة الدفع
+  void openEditor(BuildContext context, {Map<String, dynamic>? edit, String type0 = 'out'}) {
+    var type = '${edit?['type'] ?? type0}';
+    var cat = '${edit?['cat'] ?? (type == 'in' ? 'salary' : 'food')}';
+    var method = '${edit?['method'] ?? 'cash'}';
+    var amt = edit == null ? '' : '${(edit['amount'] as num).round()}';
     var date = edit == null ? DateTime.now() : DateTime.parse('${edit['date']}');
     if (edit == null && month != Wallet.monthKey(DateTime.now())) {
       final y = int.parse(month.substring(0, 4)), m = int.parse(month.substring(5, 7));
       date = DateTime(y, m, 1);
     }
-    final amt = TextEditingController(text: edit == null ? '' : ((edit['amount'] as num) % 1 == 0 ? '${(edit['amount'] as num).toInt()}' : '${edit['amount']}'));
     final note = TextEditingController(text: '${edit?['note'] ?? ''}');
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: card,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (ctx) => Directionality(
-        textDirection: isEn ? TextDirection.ltr : TextDirection.rtl,
-        child: StatefulBuilder(builder: (ctx, ss) {
-          final cs = type == 'in' ? walletInCats : walletCats;
-          if (!cs.any((c) => c[0] == cat)) cat = cs.first[0] as String;
-          return Padding(
-            padding: EdgeInsets.fromLTRB(16, 14, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
-            child: SingleChildScrollView(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: divider, borderRadius: BorderRadius.circular(2)))),
-                SizedBox(height: 14),
-                // نوع العملية
-                Container(
-                  padding: EdgeInsets.all(3),
-                  decoration: BoxDecoration(color: chip2, borderRadius: BorderRadius.circular(20)),
-                  child: Row(children: [
-                    for (final k in [
-                      ['out', t('مصروف', 'Expense'), Color(0xFFEF4444)],
-                      ['in', t('دخل', 'Income'), green],
-                    ])
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => ss(() => type = k[0] as String),
-                          child: AnimatedContainer(
-                            duration: Duration(milliseconds: 160),
-                            height: 36,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(color: type == k[0] ? k[2] as Color : Colors.transparent, borderRadius: BorderRadius.circular(17)),
-                            child: Text(k[1] as String, style: TextStyle(fontWeight: FontWeight.w600, color: type == k[0] ? Colors.white : mute)),
-                          ),
-                        ),
-                      ),
-                  ]),
-                ),
-                SizedBox(height: 14),
-                TextField(
-                  controller: amt,
-                  autofocus: edit == null,
-                  keyboardType: TextInputType.numberWithOptions(decimal: true),
-                  textAlign: TextAlign.center,
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
-                  decoration: InputDecoration(
-                    hintText: '0',
-                    suffixText: wallet.currency == 'USD' ? r'$' : t('د.ع', 'IQD'),
-                    border: InputBorder.none,
-                  ),
-                ),
-                Divider(color: divider),
-                SizedBox(height: 6),
-                Text(t('الفئة', 'Category'), style: TextStyle(fontSize: 12, color: mute)),
-                SizedBox(height: 8),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final c in cs)
-                    GestureDetector(
-                      onTap: () => ss(() => cat = c[0] as String),
-                      child: Container(
-                        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                        decoration: BoxDecoration(
-                          color: cat == c[0] ? Color(c[4] as int).withValues(alpha: .22) : chip2,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: cat == c[0] ? Color(c[4] as int) : Colors.transparent),
-                        ),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(c[3] as IconData, size: 16, color: Color(c[4] as int)),
-                          SizedBox(width: 5),
-                          Text(t(c[1] as String, c[2] as String), style: TextStyle(fontSize: 12.5)),
-                        ]),
+      builder: (ctx) => StatefulBuilder(builder: (ctx, ss) {
+        final cs = type == 'in' ? walletInCats : walletCats;
+        if (!cs.any((c) => c[0] == cat)) cat = cs.first[0] as String;
+        final n = double.tryParse(amt) ?? 0;
+        final amtShow = n.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => ',');
+        void press(String k) => ss(() {
+              if (k == '⌫') {
+                if (amt.isNotEmpty) amt = amt.substring(0, amt.length - 1);
+              } else if ((amt + k).length <= 11) {
+                amt = (amt + k).replaceFirst(RegExp(r'^0+'), '');
+              }
+            });
+        return sheetFrame(
+          ctx,
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            handle(),
+            // النوع
+            Container(
+              padding: EdgeInsets.all(3),
+              decoration: BoxDecoration(color: chip2, borderRadius: BorderRadius.circular(14)),
+              child: Row(children: [
+                for (final k in [
+                  ['out', t('مصروف', 'Expense'), Color(0xFFB91C1C)],
+                  ['in', t('دخل', 'Income'), green],
+                ])
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => ss(() => type = k[0] as String),
+                      child: AnimatedContainer(
+                        duration: Duration(milliseconds: 160),
+                        height: 38,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: type == k[0] ? k[2] as Color : Colors.transparent, borderRadius: BorderRadius.circular(11)),
+                        child: Text(k[1] as String, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: type == k[0] ? Colors.white : mute)),
                       ),
                     ),
-                ]),
-                SizedBox(height: 12),
-                TextField(
-                  controller: note,
-                  decoration: InputDecoration(
-                    hintText: t('ملاحظة (اختياري)', 'Note (optional)'),
-                    prefixIcon: Icon(Icons.edit_note, color: mute),
-                    filled: true,
-                    fillColor: chip2,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                  ),
+              ]),
+            ),
+            // المبلغ
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, textDirection: TextDirection.ltr, children: [
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(amtShow, style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, color: type == 'out' ? Color(0xFFFF8A91) : greenL)),
                   ),
                 ),
-                SizedBox(height: 10),
-                InkWell(
-                  borderRadius: BorderRadius.circular(14),
+                SizedBox(width: 8),
+                Text(wallet.currency == 'USD' ? r'$' : t('د.ع', 'IQD'), style: TextStyle(fontSize: 15, color: mute)),
+              ]),
+            ),
+            // لوحة الأرقام
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: GridView.count(
+                crossAxisCount: 3,
+                shrinkWrap: true,
+                physics: NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 6,
+                crossAxisSpacing: 6,
+                childAspectRatio: 3.2,
+                children: [
+                  for (final k in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', '⌫'])
+                    Material(
+                      color: chip2,
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => press(k),
+                        child: Center(
+                          child: k == '⌫'
+                              ? Icon(Icons.backspace_outlined, size: 20, color: txt, semanticLabel: t('مسح', 'Delete'))
+                              : Text(k, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            SizedBox(height: 10),
+            Text(t('الفئة', 'Category'), style: TextStyle(fontSize: 12, color: mute)),
+            SizedBox(height: 6),
+            GridView.count(
+              crossAxisCount: 5,
+              shrinkWrap: true,
+              physics: NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 6,
+              crossAxisSpacing: 6,
+              childAspectRatio: 1.15,
+              children: [
+                for (final c in cs)
+                  GestureDetector(
+                    onTap: () => ss(() => cat = c[0] as String),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: cat == c[0] ? Color(c[4] as int).withValues(alpha: .14) : chip2,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: cat == c[0] ? Color(c[4] as int) : Colors.transparent, width: 1.5),
+                      ),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(c[3] as IconData, size: 17, color: Color(c[4] as int)),
+                        SizedBox(height: 3),
+                        Text(t(c[1] as String, c[2] as String), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10)),
+                      ]),
+                    ),
+                  ),
+              ],
+            ),
+            SizedBox(height: 10),
+            Row(children: [
+              Text(t('طريقة الدفع', 'Payment'), style: TextStyle(fontSize: 12, color: mute)),
+              SizedBox(width: 8),
+              for (final m in walletMethods)
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => ss(() => method = m[0]),
+                    child: Container(
+                      height: 32,
+                      margin: EdgeInsetsDirectional.only(start: 6),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: method == m[0] ? green.withValues(alpha: .18) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: method == m[0] ? greenL : divider),
+                      ),
+                      child: Text(t(m[1], m[2]), style: TextStyle(fontSize: 12)),
+                    ),
+                  ),
+                ),
+            ]),
+            SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: TextField(controller: note, style: TextStyle(fontSize: 12.5), decoration: fieldDeco(t('ملاحظة (اختياري)', 'Note (optional)'), Icons.notes))),
+              SizedBox(width: 6),
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
                   onTap: () async {
                     final d = await showDatePicker(context: ctx, initialDate: date, firstDate: DateTime(2015), lastDate: DateTime.now().add(Duration(days: 365)));
                     if (d != null) ss(() => date = d);
                   },
                   child: Container(
-                    padding: EdgeInsets.all(14),
-                    decoration: BoxDecoration(color: chip2, borderRadius: BorderRadius.circular(14)),
+                    height: 44,
+                    padding: EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(color: chip2, borderRadius: BorderRadius.circular(12)),
                     child: Row(children: [
-                      Icon(Icons.event, color: mute),
-                      SizedBox(width: 10),
-                      Text('${date.day} ${isEn ? enMonths[date.month - 1] : L(arMonths[date.month - 1])} ${date.year}'),
+                      Icon(Icons.calendar_today_outlined, size: 15, color: mute),
+                      SizedBox(width: 6),
+                      Expanded(child: Text(dayTitle(date), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12))),
                     ]),
                   ),
                 ),
-                SizedBox(height: 16),
-                FilledButton(
+              ),
+            ]),
+            SizedBox(height: 12),
+            Row(children: [
+              if (edit != null) ...[
+                SizedBox(
+                  width: 50,
+                  height: 50,
+                  child: IconButton.filledTonal(
+                    onPressed: () async {
+                      if (await confirmDelete(edit)) {
+                        wallet.remove('${edit['id']}');
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      }
+                    },
+                    icon: Icon(Icons.delete_outline, color: Color(0xFFEF4444)),
+                    tooltip: t('حذف', 'Delete'),
+                  ),
+                ),
+                SizedBox(width: 8),
+              ],
+              Expanded(
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                      backgroundColor: n > 0 ? green : chip2, foregroundColor: Colors.white, minimumSize: Size.fromHeight(50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                  onPressed: n <= 0
+                      ? null
+                      : () {
+                          if (edit == null) {
+                            wallet.add(type, n, cat, note.text.trim(), date, method: method);
+                          } else {
+                            wallet.update('${edit['id']}', type, n, cat, note.text.trim(), date, method: method);
+                          }
+                          setState(() => month = Wallet.monthKey(date));
+                          Navigator.pop(ctx);
+                        },
+                  child: Text(edit == null ? t('حفظ', 'Save') : t('حفظ التعديل', 'Save changes'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ]),
+          ]),
+        );
+      }),
+    );
+  }
+
+  // إضافة أو تعديل فاتورة شهرية
+  void openBill(BuildContext context, {Map<String, dynamic>? edit}) {
+    final name = TextEditingController(text: '${edit?['name'] ?? ''}');
+    final amt = TextEditingController(text: edit == null ? '' : '${(edit['amount'] as num).round()}');
+    var day = (edit?['day'] as int?) ?? DateTime.now().day;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, ss) => sheetFrame(
+          ctx,
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            handle(),
+            Text(edit == null ? t('فاتورة شهرية جديدة', 'New monthly bill') : t('الفاتورة', 'Bill'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            SizedBox(height: 12),
+            TextField(controller: name, decoration: fieldDeco(t('الاسم (مثلاً: إنترنت، مولدة)', 'Name (e.g. internet)'), Icons.receipt_long)),
+            SizedBox(height: 8),
+            TextField(controller: amt, keyboardType: TextInputType.number, textDirection: TextDirection.ltr, decoration: fieldDeco(t('المبلغ', 'Amount'), Icons.payments_outlined)),
+            SizedBox(height: 10),
+            Row(children: [
+              Text(t('يوم الدفع بالشهر', 'Due day of month'), style: TextStyle(fontSize: 13)),
+              Spacer(),
+              IconButton(onPressed: day > 1 ? () => ss(() => day--) : null, icon: Icon(Icons.remove_circle_outline), tooltip: '-'),
+              Text('$day', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              IconButton(onPressed: day < 31 ? () => ss(() => day++) : null, icon: Icon(Icons.add_circle_outline), tooltip: '+'),
+            ]),
+            SizedBox(height: 10),
+            if (edit != null) ...[
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(foregroundColor: greenL, side: BorderSide(color: greenL), minimumSize: Size.fromHeight(46)),
+                onPressed: () {
+                  wallet.add('out', (edit['amount'] as num).toDouble(), 'bills', '${edit['name']}', DateTime.now());
+                  Navigator.pop(ctx);
+                  toast(t('انسجل الدفع بالمصاريف ✓', 'Payment recorded ✓'));
+                },
+                icon: Icon(Icons.check, size: 18),
+                label: Text(t('سجّل إني دفعتها', 'Mark as paid')),
+              ),
+              SizedBox(height: 8),
+            ],
+            Row(children: [
+              if (edit != null) ...[
+                SizedBox(
+                  width: 50,
+                  height: 50,
+                  child: IconButton.filledTonal(
+                    onPressed: () {
+                      wallet.bills.removeWhere((b) => b['id'] == edit['id']);
+                      wallet.save();
+                      Navigator.pop(ctx);
+                    },
+                    icon: Icon(Icons.delete_outline, color: Color(0xFFEF4444)),
+                    tooltip: t('حذف', 'Delete'),
+                  ),
+                ),
+                SizedBox(width: 8),
+              ],
+              Expanded(
+                child: FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white, minimumSize: Size.fromHeight(50)),
                   onPressed: () {
-                    final v = double.tryParse(amt.text.replaceAll(',', '').replaceAll('٫', '.').trim().replaceAllMapped(RegExp('[٠-٩]'), (m) => '${'٠١٢٣٤٥٦٧٨٩'.indexOf(m[0]!)}'));
-                    if (v == null || v <= 0) {
-                      toast(t('اكتب مبلغ صحيح', 'Enter a valid amount'));
+                    final a = parseAmount(amt.text);
+                    if (name.text.trim().isEmpty || a <= 0) {
+                      toast(t('اكتب الاسم والمبلغ', 'Enter a name and amount'));
                       return;
                     }
-                    if (edit == null) {
-                      wallet.add(type, v, cat, note.text.trim(), date);
-                    } else {
-                      wallet.update('${edit['id']}', type, v, cat, note.text.trim(), date);
-                    }
+                    final b = {'id': edit?['id'] ?? '${DateTime.now().microsecondsSinceEpoch}', 'name': name.text.trim(), 'amount': a, 'day': day};
+                    wallet.bills.removeWhere((x) => x['id'] == b['id']);
+                    wallet.bills.add(b);
+                    wallet.save();
                     Navigator.pop(ctx);
                   },
-                  child: Text(edit == null ? t('حفظ', 'Save') : t('حفظ التعديل', 'Save changes'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  child: Text(t('حفظ', 'Save'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                 ),
-              ]),
+              ),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  // هدف الادخار
+  void openGoal(BuildContext context) {
+    final g = wallet.goal;
+    final name = TextEditingController(text: '${g?['name'] ?? ''}');
+    final target = TextEditingController(text: g == null ? '' : '${(g['target'] as num).round()}');
+    final saved = TextEditingController(text: g == null ? '' : '${(g['saved'] as num).round()}');
+    final add = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => sheetFrame(
+        ctx,
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          handle(),
+          Text(t('هدف الادخار', 'Savings goal'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          SizedBox(height: 12),
+          TextField(controller: name, decoration: fieldDeco(t('شنو الهدف؟ (مثلاً: سفرة الصيف)', 'Goal name'), Icons.flag_outlined)),
+          SizedBox(height: 8),
+          TextField(controller: target, keyboardType: TextInputType.number, textDirection: TextDirection.ltr, decoration: fieldDeco(t('المبلغ المطلوب', 'Target amount'), Icons.savings_outlined)),
+          SizedBox(height: 8),
+          TextField(controller: saved, keyboardType: TextInputType.number, textDirection: TextDirection.ltr, decoration: fieldDeco(t('شكد جمعت لحد الآن', 'Saved so far'), Icons.account_balance_outlined)),
+          if (g != null) ...[
+            SizedBox(height: 8),
+            TextField(controller: add, keyboardType: TextInputType.number, textDirection: TextDirection.ltr, decoration: fieldDeco(t('أضف مبلغ للهدف (اختياري)', 'Add to goal (optional)'), Icons.add)),
+          ],
+          SizedBox(height: 14),
+          Row(children: [
+            if (g != null) ...[
+              SizedBox(
+                width: 50,
+                height: 50,
+                child: IconButton.filledTonal(
+                  onPressed: () {
+                    wallet.goal = null;
+                    wallet.save();
+                    Navigator.pop(ctx);
+                  },
+                  icon: Icon(Icons.delete_outline, color: Color(0xFFEF4444)),
+                  tooltip: t('حذف', 'Delete'),
+                ),
+              ),
+              SizedBox(width: 8),
+            ],
+            Expanded(
+              child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white, minimumSize: Size.fromHeight(50)),
+                onPressed: () {
+                  final tg = parseAmount(target.text);
+                  if (name.text.trim().isEmpty || tg <= 0) {
+                    toast(t('اكتب اسم الهدف والمبلغ', 'Enter a goal name and amount'));
+                    return;
+                  }
+                  wallet.goal = {'name': name.text.trim(), 'target': tg, 'saved': parseAmount(saved.text) + parseAmount(add.text)};
+                  wallet.save();
+                  Navigator.pop(ctx);
+                },
+                child: Text(t('حفظ', 'Save'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              ),
             ),
-          );
-        }),
+          ]),
+        ]),
       ),
     );
   }
@@ -3863,79 +4694,59 @@ class _WalletPageState extends State<WalletPage> {
     );
   }
 
-  // إعدادات المحفظة: الراتب، العملة، الميزانية
+  // إعدادات المحفظة: العملة والميزانية
   void openSettings(BuildContext context) {
-    final bud = TextEditingController(text: wallet.budget > 0 ? (wallet.budget % 1 == 0 ? '${wallet.budget.toInt()}' : '${wallet.budget}') : '');
+    final bud = TextEditingController(text: wallet.budget > 0 ? '${wallet.budget.round()}' : '');
     var cur = wallet.currency;
-    double? num_(String s) => double.tryParse(s.replaceAll(',', '').trim().replaceAllMapped(RegExp('[٠-٩]'), (m) => '${'٠١٢٣٤٥٦٧٨٩'.indexOf(m[0]!)}'));
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: card,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (ctx) => Directionality(
-        textDirection: isEn ? TextDirection.ltr : TextDirection.rtl,
-        child: StatefulBuilder(
-          builder: (ctx, ss) => Padding(
-            padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
-            child: SingleChildScrollView(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text(t('إعدادات المحفظة', 'Wallet settings'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                SizedBox(height: 14),
-                SizedBox(height: 6),
-                Text(t('حد المصاريف الشهري (اختياري)', 'Monthly spending limit (optional)'), style: TextStyle(fontSize: 12, color: mute)),
-                SizedBox(height: 6),
-                TextField(
-                  controller: bud,
-                  keyboardType: TextInputType.numberWithOptions(decimal: true),
-                  textDirection: TextDirection.ltr,
-                  decoration: InputDecoration(
-                    hintText: '0',
-                    prefixIcon: Icon(Icons.savings_outlined, color: mute),
-                    filled: true,
-                    fillColor: chip2,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, ss) => sheetFrame(
+          ctx,
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            handle(),
+            Text(t('إعدادات المحفظة', 'Wallet settings'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            SizedBox(height: 12),
+            TextField(controller: bud, keyboardType: TextInputType.number, textDirection: TextDirection.ltr, decoration: fieldDeco(t('ميزانية الشهر (اختياري)', 'Monthly budget (optional)'), Icons.savings_outlined)),
+            SizedBox(height: 12),
+            Text(t('العملة', 'Currency'), style: TextStyle(fontSize: 12, color: mute)),
+            SizedBox(height: 6),
+            Row(children: [
+              for (final c in [
+                ['IQD', t('دينار عراقي', 'Iraqi dinar')],
+                ['USD', t('دولار', 'US dollar')],
+              ])
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => ss(() => cur = c[0]),
+                    child: Container(
+                      margin: EdgeInsets.symmetric(horizontal: 4),
+                      height: 42,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: cur == c[0] ? green : chip2, borderRadius: BorderRadius.circular(12)),
+                      child: Text(c[1], style: TextStyle(fontWeight: FontWeight.w600, color: cur == c[0] ? Colors.white : txt)),
+                    ),
                   ),
                 ),
-                SizedBox(height: 14),
-                Text(t('العملة', 'Currency'), style: TextStyle(fontSize: 12, color: mute)),
-                SizedBox(height: 6),
-                Row(children: [
-                  for (final c in [
-                    ['IQD', t('دينار عراقي', 'Iraqi dinar')],
-                    ['USD', t('دولار', 'US dollar')],
-                  ])
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => ss(() => cur = c[0]),
-                        child: Container(
-                          margin: EdgeInsets.symmetric(horizontal: 4),
-                          height: 42,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(color: cur == c[0] ? green : chip2, borderRadius: BorderRadius.circular(14)),
-                          child: Text(c[1], style: TextStyle(fontWeight: FontWeight.w600, color: cur == c[0] ? Colors.white : txt)),
-                        ),
-                      ),
-                    ),
-                ]),
-                SizedBox(height: 18),
-                FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white, minimumSize: Size.fromHeight(50)),
-                  onPressed: () {
-                    wallet.budget = num_(bud.text) ?? 0;
-                    wallet.currency = cur;
-                    wallet.save();
-                    Navigator.pop(ctx);
-                    toast(t('انحفظت الإعدادات ✓', 'Settings saved ✓'));
-                  },
-                  child: Text(t('حفظ', 'Save'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                ),
-                SizedBox(height: 10),
-                Text(t('بيانات المحفظة تنحفظ على هذا الموبايل فقط وما تنرسل لأي مكان.', 'Wallet data is stored on this phone only and never sent anywhere.'),
-                    textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: mute)),
-              ]),
+            ]),
+            SizedBox(height: 16),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white, minimumSize: Size.fromHeight(50)),
+              onPressed: () {
+                wallet.budget = parseAmount(bud.text);
+                wallet.currency = cur;
+                wallet.save();
+                Navigator.pop(ctx);
+              },
+              child: Text(t('حفظ', 'Save'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
             ),
-          ),
+            SizedBox(height: 10),
+            Text(t('بيانات المحفظة تنحفظ على هذا الموبايل فقط وما تنرسل لأي مكان.', 'Wallet data is stored on this phone only and never sent anywhere.'),
+                textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: mute)),
+          ]),
         ),
       ),
     );
@@ -5534,6 +6345,14 @@ class PhotoResolver {
     });
   }
 
+  static Future<void> clear() async {
+    _cache.clear();
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.remove('photoCache');
+    } catch (_) {}
+  }
+
   // يرجع رابط فوري إذا محفوظ
   static String? cached(String id) {
     final v = _cache[id];
@@ -5647,6 +6466,7 @@ Widget playerPhoto(dynamic athlete, double size, {String jersey = '', bool light
         ? Text(jersey, style: TextStyle(color: light ? Color(0xFF0E1110) : txt, fontSize: size * .36, fontWeight: FontWeight.w600))
         : Icon(Icons.person, size: size * .62, color: light ? Color(0xFF9AA39E) : mute),
   );
+  if (store.dataSaver && !onWifi) return fb;
   final u = photoUrl(athlete);
   final id = athlete is Map ? '${athlete['id'] ?? ''}' : '';
   final name = athlete is Map ? '${athlete['displayName'] ?? athlete['fullName'] ?? ''}' : '';
@@ -6522,6 +7342,8 @@ class _H2HViewState extends State<H2HView> {
     }
   }
 
+  int shown = 10;
+
   @override
   Widget build(BuildContext context) {
     var w = 0, d = 0, l = 0, ga = 0, gb = 0;
@@ -6532,28 +7354,58 @@ class _H2HViewState extends State<H2HView> {
       gb += sb;
       sa > sb ? w++ : sa == sb ? d++ : l++;
     }
+    final n = games.length;
     final an = teamName(widget.a), bn = teamName(widget.b);
+    Widget side(dynamic tm, int wins, String name, Color c) => SizedBox(
+          width: 96,
+          child: Column(children: [
+            teamLogo(tm, 34),
+            SizedBox(height: 6),
+            Text('$wins', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600, color: c)),
+            Text(t('فوز', 'Wins'), style: TextStyle(fontSize: 11.5, color: mute)),
+            Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: faint)),
+          ]),
+        );
+    final list = games.take(shown).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      boxCard(
-        margin: EdgeInsets.fromLTRB(12, 0, 12, 12),
+      // الملخص
+      Container(
+        margin: EdgeInsets.fromLTRB(12, 0, 12, 10),
         padding: EdgeInsets.all(16),
+        decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(16)),
         child: Column(children: [
-          Row(children: [
-            Expanded(child: Column(children: [teamLogo(widget.a, 40), SizedBox(height: 6), Text(an, textAlign: TextAlign.center, style: TextStyle(fontSize: 13))])),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            side(widget.a, w, an, greenL),
             Column(children: [
-              Text('${games.length}', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600)),
-              Text(t('مواجهة', 'meetings'), style: TextStyle(fontSize: 11, color: mute)),
+              Text('$d', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600)),
+              Text(t('تعادل', 'Draws'), style: TextStyle(fontSize: 11.5, color: mute)),
             ]),
-            Expanded(child: Column(children: [teamLogo(widget.b, 40), SizedBox(height: 6), Text(bn, textAlign: TextAlign.center, style: TextStyle(fontSize: 13))])),
+            side(widget.b, l, bn, gray),
           ]),
-          SizedBox(height: 14),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-            Column(children: [Text('$w', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: greenL)), Text('${t('فوز', 'Wins')} $an', style: TextStyle(fontSize: 11, color: mute))]),
-            Column(children: [Text('$d', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)), Text(t('تعادل', 'Draws'), style: TextStyle(fontSize: 11, color: mute))]),
-            Column(children: [Text('$l', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: gray)), Text('${t('فوز', 'Wins')} $bn', style: TextStyle(fontSize: 11, color: mute))]),
-          ]),
-          SizedBox(height: 10),
-          Text('${t('الأهداف', 'Goals')}: $ga - $gb', style: TextStyle(fontSize: 12, color: mute)),
+          if (n > 0) ...[
+            SizedBox(height: 14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: SizedBox(
+                height: 6,
+                child: Row(children: [
+                  if (w > 0) Expanded(flex: w, child: Container(color: greenL)),
+                  if (w > 0 && (d > 0 || l > 0)) SizedBox(width: 2),
+                  if (d > 0) Expanded(flex: d, child: Container(color: Color(0xFF5F6863))),
+                  if (d > 0 && l > 0) SizedBox(width: 2),
+                  if (l > 0) Expanded(flex: l, child: Container(color: Color(0xFFC9D1CC))),
+                ]),
+              ),
+            ),
+            SizedBox(height: 10),
+            Row(children: [
+              Text.rich(TextSpan(children: [TextSpan(text: '${t('الأهداف', 'Goals')} '), TextSpan(text: '$ga', style: TextStyle(color: txt, fontWeight: FontWeight.w700))]),
+                  style: TextStyle(fontSize: 12, color: mute)),
+              Spacer(),
+              Text.rich(TextSpan(children: [TextSpan(text: '$gb', style: TextStyle(color: txt, fontWeight: FontWeight.w700)), TextSpan(text: ' ${t('الأهداف', 'Goals')}')]),
+                  style: TextStyle(fontSize: 12, color: mute)),
+            ]),
+          ],
         ]),
       ),
       if (!done)
@@ -6568,19 +7420,63 @@ class _H2HViewState extends State<H2HView> {
         ),
       if (done && games.isEmpty) emptyMsg(t('ما لكيت مواجهات سابقة بين الفريقين.', 'No previous meetings found.')),
       if (games.isNotEmpty)
-        boxCard(
-          margin: EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: Column(children: [
-            for (var i = 0; i < games.length; i++) ...[
-              if (i == 0 || games[i].date.year != games[i - 1].date.year)
-                Container(
-                  width: double.infinity,
-                  color: chip,
-                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-                  child: Text('${games[i].date.year}', style: TextStyle(fontSize: 11, color: mute)),
+        Container(
+          margin: EdgeInsets.fromLTRB(12, 0, 12, 10),
+          decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(16)),
+          clipBehavior: Clip.antiAlias,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: divider))),
+              child: Text(t('آخر $n مواجهة', 'Last $n meetings'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+            ),
+            for (final g in list)
+              InkWell(
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MatchPage(game: g))),
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  decoration: BoxDecoration(border: Border(bottom: BorderSide(color: divider.withValues(alpha: .6)))),
+                  child: Row(children: [
+                    SizedBox(
+                      width: 66,
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('${g.date.day}/${g.date.month}/${g.date.year}', style: TextStyle(fontSize: 11.5, color: mute)),
+                        Text(g.leagueName_, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: faint)),
+                      ]),
+                    ),
+                    Expanded(child: Text(g.homeName, textAlign: TextAlign.end, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13))),
+                    Container(
+                      margin: EdgeInsets.symmetric(horizontal: 8),
+                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(color: chip2, borderRadius: BorderRadius.circular(8)),
+                      child: ScoreText(g.hsS, g.asS, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    ),
+                    Expanded(child: Text(g.awayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13))),
+                  ]),
                 ),
-              MatchRow(g: games[i]),
-            ],
+              ),
+            Padding(
+              padding: EdgeInsets.all(10),
+              child: Row(children: [
+                if (shown < n)
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(foregroundColor: greenL, side: BorderSide(color: greenBorder), minimumSize: Size.fromHeight(38), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                      onPressed: () => setState(() => shown = math.min(n, shown + 10)),
+                      child: Text(t('عرض 10 أكثر (${n - shown} متبقية)', 'Show 10 more (${n - shown} left)'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                if (shown < n && shown > 10) SizedBox(width: 8),
+                if (shown > 10)
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(foregroundColor: gray, side: BorderSide(color: divider), minimumSize: Size.fromHeight(38), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                      onPressed: () => setState(() => shown = 10),
+                      child: Text(t('عرض أقل', 'Show less'), style: TextStyle(fontSize: 13)),
+                    ),
+                  ),
+              ]),
+            ),
           ]),
         ),
       Padding(
@@ -8510,13 +9406,17 @@ class _MatchPageState extends State<MatchPage> {
     final fav = store.isFav('M:${m.id}');
     final round = '${comp?['series']?['summary'] ?? sm?['header']?['week'] ?? ''}';
     final sub = [if (round.isNotEmpty && round != 'null') t('الجولة $round', 'Round $round')].join(' · ');
+    // الشريط ينضغط لما تسحب لفوق (0 = كامل، 1 = مضغوط)
+    final tc = (scrollY / 180).clamp(0.0, 1.0).toDouble();
+    final mini = ((tc - .55) / .4).clamp(0.0, 1.0).toDouble();
     return Scaffold(
       body: SafeArea(
-        child: Column(children: [
+        child: Stack(children: [
+        Column(children: [
           FlagStrip(),
           Container(
-            color: headerBg,
-            padding: EdgeInsets.fromLTRB(8, 0, 8, 14),
+            decoration: BoxDecoration(color: headerBg, boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .45 * tc), blurRadius: 10, offset: Offset(0, 2))]),
+            padding: EdgeInsets.fromLTRB(8, 0, 8, 14 * (1 - tc)),
             child: Column(children: [
               SizedBox(
                 height: 52,
@@ -8524,9 +9424,30 @@ class _MatchPageState extends State<MatchPage> {
                   IconButton(onPressed: () => Navigator.pop(context), icon: Icon(isEn ? Icons.chevron_left : Icons.chevron_right, color: txt)),
                   IconButton(tooltip: t('مشاركة', 'Share'), onPressed: shareMatch, icon: Icon(Icons.share_outlined, color: greenL, size: 22)),
                   Expanded(
-                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Text(m.leagueName_, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, height: 1.25)),
-                      if (sub.isNotEmpty) Text(sub, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: mute, height: 1.25)),
+                    child: Stack(alignment: Alignment.center, children: [
+                      Opacity(
+                        opacity: 1 - mini,
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Text(m.leagueName_, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, height: 1.25)),
+                          if (sub.isNotEmpty) Text(sub, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: mute, height: 1.25)),
+                        ]),
+                      ),
+                      if (mini > 0)
+                        Opacity(
+                          opacity: mini,
+                          child: Transform.translate(
+                            offset: Offset(0, 8 * (1 - mini)),
+                            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                              teamLogo(m.home, 24),
+                              SizedBox(width: 10),
+                              state == 'pre'
+                                  ? Text(hm(m.date), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600))
+                                  : ScoreText(scoreOf('home'), scoreOf('away'), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
+                              SizedBox(width: 10),
+                              teamLogo(m.away, 24),
+                            ]),
+                          ),
+                        ),
                     ]),
                   ),
                   IconButton(
@@ -8541,7 +9462,16 @@ class _MatchPageState extends State<MatchPage> {
                   ),
                 ]),
               ),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              ClipRect(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  heightFactor: 1 - tc,
+                  child: Opacity(
+                    opacity: (1 - tc * 1.8).clamp(0.0, 1.0).toDouble(),
+                    child: Transform.scale(
+                      scale: 1 - .15 * tc,
+                      alignment: Alignment.topCenter,
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(child: teamHead(m.home)),
                 SizedBox(
                   width: 130,
@@ -8561,6 +9491,10 @@ class _MatchPageState extends State<MatchPage> {
                 ),
                 Expanded(child: teamHead(m.away)),
               ]),
+                    ),
+                  ),
+                ),
+              ),
             ]),
           ),
           // التبويبات
@@ -8600,7 +9534,16 @@ class _MatchPageState extends State<MatchPage> {
           Expanded(
             child: loading
                 ? Center(child: CircularProgressIndicator(color: greenL))
-                : RefreshIndicator(
+                : NotificationListener<ScrollNotification>(
+                    onNotification: (n) {
+                      if (n.metrics.axis == Axis.vertical && n.depth == 0) {
+                        final y = n.metrics.pixels.clamp(0.0, 400.0).toDouble();
+                        if ((y - scrollY).abs() > 1 || (y == 0 && scrollY != 0)) setState(() => scrollY = y);
+                        if (showHint && y > 30) hideHint();
+                      }
+                      return false;
+                    },
+                    child: RefreshIndicator(
                     color: greenL,
                     onRefresh: fetch,
                     child: ListView(padding: EdgeInsets.fromLTRB(0, 8, 0, 20), children: [
@@ -8613,10 +9556,44 @@ class _MatchPageState extends State<MatchPage> {
                           }),
                     ]),
                   ),
+                  ),
           ),
+        ]),
+          // تلميح أول مرة: اسحب لفوق
+          if (showHint && !loading)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 18,
+              child: Center(
+                child: GestureDetector(
+                  onTap: hideHint,
+                  child: Container(
+                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(color: bg.withValues(alpha: .9), borderRadius: BorderRadius.circular(18), border: Border.all(color: greenBorder)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.arrow_upward, size: 14, color: greenL),
+                      SizedBox(width: 6),
+                      Text(t('اسحب لفوق حتى ينضغط الشريط وتطلع التفاصيل كاملة', 'Swipe up to shrink the header'), style: TextStyle(fontSize: 12, color: gray)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
         ]),
       ),
     );
+  }
+
+  double scrollY = 0;
+  static bool _hintSeen = false;
+  bool showHint = !_hintSeen;
+
+  void hideHint() {
+    if (!showHint) return;
+    setState(() => showHint = false);
+    _hintSeen = true;
+    SharedPreferences.getInstance().then((p) => p.setBool('hintScroll', true)).catchError((_) => false);
   }
 
   Widget teamHead(dynamic tm) {
@@ -8894,19 +9871,19 @@ class _MatchPageState extends State<MatchPage> {
         final pt = '${e['ptype'] ?? ''}';
         final showScore = pt.contains('half') || pt.contains('full') || pt.contains('end');
         if (pt.contains('kickoff') || pt.contains('start 2nd') || pt.contains('start second')) continue;
-        rows.add(SizedBox(
-          height: 52,
-          child: Stack(alignment: Alignment.center, children: [
-            Positioned(top: 0, bottom: 0, child: Container(width: 1.5, color: divider)),
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20), border: Border.all(color: mute.withValues(alpha: .6))),
-              child: Text.rich(TextSpan(children: [
-                TextSpan(text: '${e['label'] ?? ''}'),
-                if (showScore && '${e['score'] ?? ''}'.isNotEmpty) TextSpan(text: '   ${e['score']}', style: TextStyle(fontWeight: FontWeight.w700)),
-              ]), style: TextStyle(fontSize: 13, color: txt)),
-            ),
-          ]),
+        rows.add(Container(
+          padding: EdgeInsets.symmetric(vertical: 10),
+          color: Colors.white.withValues(alpha: store.light ? .0 : .035),
+          foregroundDecoration: store.light ? BoxDecoration(color: Colors.black.withValues(alpha: .04)) : null,
+          child: Text.rich(
+            TextSpan(children: [
+              TextSpan(text: '${e['label'] ?? ''}'),
+              if (showScore && '${e['score'] ?? ''}'.isNotEmpty) TextSpan(text: ' · ${e['score']}', style: TextStyle(fontWeight: FontWeight.w700)),
+            ]),
+            textAlign: TextAlign.center,
+            textDirection: isEn ? TextDirection.ltr : TextDirection.rtl,
+            style: TextStyle(fontSize: 12.5, color: gray),
+          ),
         ));
         continue;
       }
@@ -8922,21 +9899,25 @@ class _MatchPageState extends State<MatchPage> {
         SizedBox(width: 10),
         Flexible(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: evTexts(e, CrossAxisAlignment.start))),
       ]);
-      rows.add(IntrinsicHeight(
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(child: Padding(padding: EdgeInsets.symmetric(vertical: 10), child: isHome ? homeSide : SizedBox())),
+      rows.add(Container(
+        constraints: BoxConstraints(minHeight: 58),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: divider.withValues(alpha: .7)))),
+        child: Row(children: [
+          Expanded(child: Padding(padding: EdgeInsets.symmetric(vertical: 8), child: isHome ? homeSide : SizedBox())),
           SizedBox(
-            width: 58,
-            child: Stack(alignment: Alignment.center, children: [
-              Positioned(top: 0, bottom: 0, child: Container(width: 1.5, color: divider)),
-              Container(
-                padding: EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                color: bg,
-                child: Text('${e['clk']}', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+            width: 52,
+            child: Center(
+              child: Container(
+                constraints: BoxConstraints(minWidth: 34),
+                height: 24,
+                padding: EdgeInsets.symmetric(horizontal: 6),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: chip2, borderRadius: BorderRadius.circular(12)),
+                child: Text('${e['clk']}', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
               ),
-            ]),
+            ),
           ),
-          Expanded(child: Padding(padding: EdgeInsets.symmetric(vertical: 10), child: isHome ? SizedBox() : awaySide)),
+          Expanded(child: Padding(padding: EdgeInsets.symmetric(vertical: 8), child: isHome ? SizedBox() : awaySide)),
         ]),
       ));
     }
@@ -8948,8 +9929,6 @@ class _MatchPageState extends State<MatchPage> {
         boxCard(
           margin: EdgeInsets.fromLTRB(12, 0, 12, 12),
           padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          color: bg,
-          bordered: true,
           child: Column(children: [
             Padding(
               padding: EdgeInsets.fromLTRB(6, 6, 6, 0),
@@ -9256,19 +10235,21 @@ class _MatchPageState extends State<MatchPage> {
     final teams = (sm?['boxscore']?['teams'] as List?) ?? [];
     final seg = Padding(
       padding: EdgeInsets.fromLTRB(12, 0, 12, 12),
-      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        for (final x in [[0, t('المباراة', 'Match')], [1, t('الشوط الأول', '1st half')], [2, t('الشوط الثاني', '2nd half')]])
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4),
+      child: Row(children: [
+        for (final x in [[0, t('المباراة', 'Match')], [1, t('الشوط الأول', '1st half')], [2, t('الشوط الثاني', '2nd half')]]) ...[
+          if (x[0] != 0) SizedBox(width: 6),
+          Expanded(
             child: GestureDetector(
               onTap: () => setState(() => statHalf = x[0] as int),
               child: Container(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(color: statHalf == x[0] ? green : chip, borderRadius: BorderRadius.circular(20)),
-                child: Text(x[1] as String, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: statHalf == x[0] ? Colors.white : gray)),
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: statHalf == x[0] ? green : card, borderRadius: BorderRadius.circular(17), border: Border.all(color: statHalf == x[0] ? green : divider)),
+                child: Text(x[1] as String, style: TextStyle(fontSize: 13, fontWeight: statHalf == x[0] ? FontWeight.w600 : FontWeight.w400, color: statHalf == x[0] ? Colors.white : gray)),
               ),
             ),
           ),
+        ],
       ]),
     );
     double num_(String v) => double.tryParse(v.replaceAll('%', '').trim()) ?? 0;
@@ -9584,8 +10565,8 @@ class _MatchPageState extends State<MatchPage> {
     final bench = subs.where((p) => p['subbedIn'] != true).toList();
     final infos = [
       ['nat', t('الجنسية', 'Nationality'), Icons.flag_outlined],
-      ['age', t('الأعمار', 'Ages'), Icons.cake_outlined],
-      ['pos', t('المراكز', 'Positions'), Icons.grid_view_rounded],
+      ['age', t('العمر', 'Age'), Icons.calendar_today_outlined],
+      ['pos', t('المركز', 'Position'), Icons.grid_view_rounded],
     ];
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: 6),
@@ -9641,7 +10622,7 @@ class _MatchPageState extends State<MatchPage> {
             padding: EdgeInsets.only(top: 8),
             child: Row(children: [
               for (var k = 0; k < infos.length; k++) ...[
-                if (k > 0) SizedBox(width: 6),
+                if (k > 0) SizedBox(width: 5),
                 Expanded(
                   child: GestureDetector(
                     onTap: () {
@@ -9651,16 +10632,16 @@ class _MatchPageState extends State<MatchPage> {
                     },
                     child: AnimatedContainer(
                       duration: Duration(milliseconds: 180),
-                      height: 36,
+                      height: 30,
                       decoration: BoxDecoration(
                         color: lineInfo == infos[k][0] ? green : card,
-                        borderRadius: BorderRadius.circular(18),
+                        borderRadius: BorderRadius.circular(15),
                         border: Border.all(color: lineInfo == infos[k][0] ? green : divider),
                       ),
                       child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Icon(infos[k][2] as IconData, size: 15, color: lineInfo == infos[k][0] ? Colors.white : gray),
-                        SizedBox(width: 6),
-                        Text(infos[k][1] as String, style: TextStyle(fontSize: 13, fontWeight: lineInfo == infos[k][0] ? FontWeight.w600 : FontWeight.w400, color: lineInfo == infos[k][0] ? Colors.white : gray)),
+                        Icon(infos[k][2] as IconData, size: 12, color: lineInfo == infos[k][0] ? Colors.white : gray),
+                        SizedBox(width: 5),
+                        Text(infos[k][1] as String, style: TextStyle(fontSize: 12, fontWeight: lineInfo == infos[k][0] ? FontWeight.w600 : FontWeight.w400, color: lineInfo == infos[k][0] ? Colors.white : gray)),
                       ]),
                     ),
                   ),
@@ -9675,33 +10656,156 @@ class _MatchPageState extends State<MatchPage> {
           for (final p in list.where((p) => p['starter'] == true)) playerRow(p),
         ],
         if (state != 'pre' && ls != null) Padding(padding: EdgeInsets.only(top: 6), child: Text(t('التقييم تقديري', 'Estimated ratings'), textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: faint))),
-        // البدلاء
-        if (cameOn.isNotEmpty || bench.isNotEmpty || coachOf(r).isNotEmpty)
-          Container(
-            margin: EdgeInsets.fromLTRB(2, 12, 2, 8),
-            decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(14)),
-            clipBehavior: Clip.antiAlias,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        // البدلاء اللي نزلوا
+        if (cameOn.isNotEmpty)
+          lineCard(
+            t('البدلاء', 'Substitutes'),
+            GridView.count(
+              crossAxisCount: 3,
+              shrinkWrap: true,
+              physics: NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: .82,
+              children: [for (final p in cameOn) subTile(p)],
+            ),
+          ),
+        // المدرب
+        if (coachOf(r).isNotEmpty)
+          lineCard(
+            t('المدرب', 'Coach'),
+            Row(children: [
               Container(
-                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: divider))),
-                child: Row(children: [
-                  Text(t('البدلاء', 'Substitutes'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
-                  Spacer(),
-                  if (coachOf(r).isNotEmpty) Flexible(child: Text('${t('المدرب: ', 'Coach: ')}${coachOf(r)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: mute))),
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(color: Color(0xFFEEF1EF), shape: BoxShape.circle),
+                child: Icon(Icons.person, size: 36, color: Color(0xFFAEB7B2)),
+              ),
+              SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(coachOf(r), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                  Text(t('المدرب الرئيسي', 'Head coach'), style: TextStyle(fontSize: 11.5, color: mute)),
                 ]),
               ),
-              for (final p in cameOn) subRow(p, true),
-              if (bench.isNotEmpty) ...[
-                if (cameOn.isNotEmpty)
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(14, 10, 14, 2),
-                    child: Text(state == 'pre' ? '' : t('ما شاركوا', 'Unused'), style: TextStyle(fontSize: 11.5, color: mute)),
-                  ),
-                for (final p in bench) subRow(p, false),
-              ],
             ]),
           ),
+        // الاحتياط
+        if (bench.isNotEmpty)
+          lineCard(
+            state == 'pre' ? t('البدلاء', 'Substitutes') : t('الاحتياط', 'Bench'),
+            GridView.count(
+              crossAxisCount: 5,
+              shrinkWrap: true,
+              physics: NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 6,
+              childAspectRatio: .62,
+              children: [for (final p in bench) benchTile(p)],
+            ),
+          ),
+      ]),
+    );
+  }
+
+  Widget lineCard(String title, Widget child) => Container(
+        margin: EdgeInsets.fromLTRB(0, 12, 0, 0),
+        padding: EdgeInsets.fromLTRB(12, 12, 12, 14),
+        decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(14)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+          SizedBox(height: 10),
+          child,
+        ]),
+      );
+
+  // معلومة صغيرة حسب الزر المختار (علم أو عمر أو مركز)
+  Widget infoBadge(dynamic p, {bool sub = false}) {
+    final id = '${p['athlete']?['id']}';
+    if (lineInfo == 'nat') {
+      final f = _flags[id] ?? '';
+      if (f.isEmpty) return SizedBox();
+      return Container(
+        width: 16,
+        height: 11,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(2), border: Border.all(color: Colors.white.withValues(alpha: .8))),
+        child: Image.network(f, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SizedBox()),
+      );
+    }
+    final x = lineInfo == 'age'
+        ? ((_ages[id] ?? '').isEmpty ? '' : t('${_ages[id]} سنة', '${_ages[id]} yrs'))
+        : lineInfo == 'pos'
+            ? (sub ? t('بديل', 'Sub') : posFullName('${p['position']?['abbreviation'] ?? ''}'))
+            : '';
+    if (x.isEmpty) return SizedBox();
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(color: chip2, borderRadius: BorderRadius.circular(7)),
+      child: Text(x, maxLines: 1, style: TextStyle(fontSize: 10, color: gray)),
+    );
+  }
+
+  // بديل نزل للملعب: بطاقة صغيرة
+  Widget subTile(dynamic p) {
+    final r = rating(p);
+    final si = subInfo(p);
+    return InkWell(
+      onTap: () => showPlayer(p),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+        decoration: BoxDecoration(color: chip2, borderRadius: BorderRadius.circular(12)),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          SizedBox(
+            width: 44,
+            height: 44,
+            child: Stack(clipBehavior: Clip.none, children: [
+              playerPhoto(p['athlete'], 44, jersey: '${p['jersey'] ?? ''}', light: true),
+              if (r != null && lineInfo.isEmpty)
+                Positioned(
+                  top: -6,
+                  right: -14,
+                  child: Container(
+                    padding: EdgeInsets.symmetric(horizontal: 5),
+                    decoration: BoxDecoration(color: ratingColor(r), borderRadius: BorderRadius.circular(7)),
+                    child: Text(r.toStringAsFixed(1), style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Colors.white)),
+                  ),
+                ),
+            ]),
+          ),
+          SizedBox(height: 6),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(Icons.arrow_upward, size: 10, color: greenL),
+            SizedBox(width: 3),
+            Flexible(child: Text(lastName('${p['athlete']?['displayName'] ?? ''}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: greenL))),
+          ]),
+          if (si != null) Text('${si[2]}', style: TextStyle(fontSize: 11, color: mute)),
+          if (lineInfo.isNotEmpty) Padding(padding: EdgeInsets.only(top: 3), child: infoBadge(p, sub: true)),
+        ]),
+      ),
+    );
+  }
+
+  // لاعب احتياط ما شارك
+  Widget benchTile(dynamic p) {
+    final jersey = '${p['jersey'] ?? ''}' == 'null' ? '' : '${p['jersey'] ?? ''}';
+    return InkWell(
+      onTap: () => showPlayer(p),
+      child: Column(children: [
+        playerPhoto(p['athlete'], 40, jersey: jersey, light: true),
+        SizedBox(height: 5),
+        Text.rich(
+          TextSpan(children: [
+            if (jersey.isNotEmpty) TextSpan(text: '$jersey ', style: TextStyle(color: mute)),
+            TextSpan(text: lastName('${p['athlete']?['displayName'] ?? ''}')),
+          ]),
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 10.5, height: 1.3),
+        ),
+        if (lineInfo.isNotEmpty) Padding(padding: EdgeInsets.only(top: 3), child: infoBadge(p, sub: true)),
       ]),
     );
   }
@@ -9820,17 +10924,21 @@ class _MatchPageState extends State<MatchPage> {
         var idx = 0;
         for (var ri = 0; ri < n; ri++) {
           final row = ls[ri];
-          // الحارس تحت (87%)، والمهاجمين فوق (13%)
-          final y = ri == 0 ? 87.0 : (n <= 2 ? 40.0 : 64.0 - (ri - 1) * (51.0 / math.max(n - 2, 1)));
+          // الحارس تحت (91%)، الدفاع 75%، والمهاجمين فوق (11%)
+          final base = ri == 0 ? 91.0 : (n <= 2 ? 40.0 : 75.0 - (ri - 1) * (64.0 / math.max(n - 2, 1)));
           final len = row.length;
-          final cellW = math.min(86.0, w / math.max(len, 1) + 6);
+          final cellW = math.min(80.0, w / math.max(len, 1) + 6);
+          // انحناء الخط: الأطراف تتقدم بالدفاع والوسط، وتتأخر بالهجوم
+          final k = ri == 0 ? 0.0 : (ri == 1 ? -8.0 : (ri == n - 1 ? 8.0 : -30.0));
           for (var j = 0; j < len; j++) {
             final x0 = (j + .5) / len * 100;
+            final f = len <= 1 ? 0.0 : (x0 - 50).abs() / 50;
+            final y = (base + k * (f - .25)).clamp(6.0, 93.0).toDouble();
             // منظور: الخطوط البعيدة أضيق
             final x = 50 + (x0 - 50) * (.80 + .20 * y / 100);
             kids.add(Positioned(
               left: w * x / 100 - cellW / 2,
-              top: pitchH * y / 100 - 36,
+              top: pitchH * y / 100 - 32,
               width: cellW,
               child: PopIn(delay: Duration(milliseconds: 45 * idx++), child: pitchPlayer(row[j], cellW)),
             ));
@@ -9845,27 +10953,31 @@ class _MatchPageState extends State<MatchPage> {
             textDirection: TextDirection.ltr,
             child: Row(children: [
               Container(
+                width: 118,
                 height: 32,
-                padding: EdgeInsets.symmetric(horizontal: 14),
-                alignment: Alignment.center,
+                padding: EdgeInsets.symmetric(horizontal: 6),
                 decoration: BoxDecoration(color: Colors.black.withValues(alpha: .35), borderRadius: BorderRadius.circular(16)),
-                child: Text(formation, style: TextStyle(fontSize: 14, color: Colors.white, fontWeight: FontWeight.w600)),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(sumIcon, size: 13, color: Colors.white),
+                  SizedBox(width: 4),
+                  Flexible(child: Text(sumLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: Colors.white, fontWeight: FontWeight.w600))),
+                  SizedBox(width: 4),
+                  Container(
+                    padding: EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(color: sumBg, borderRadius: BorderRadius.circular(8)),
+                    child: Text(sumVal, style: TextStyle(fontSize: 11.5, color: Colors.white, fontWeight: FontWeight.w700)),
+                  ),
+                ]),
               ),
               Expanded(child: Center(child: Opacity(opacity: .55, child: appLogo(30)))),
               Container(
+                width: 118,
                 height: 32,
-                padding: EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(color: Colors.black.withValues(alpha: .35), borderRadius: BorderRadius.circular(16)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(sumIcon, size: 14, color: Colors.white),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(Icons.grid_view_rounded, size: 14, color: Colors.white),
                   SizedBox(width: 6),
-                  Text(sumLabel, style: TextStyle(fontSize: 12.5, color: Colors.white, fontWeight: FontWeight.w600)),
-                  SizedBox(width: 6),
-                  Container(
-                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(color: sumBg, borderRadius: BorderRadius.circular(8)),
-                    child: Text(sumVal, style: TextStyle(fontSize: 12.5, color: Colors.white, fontWeight: FontWeight.w700)),
-                  ),
+                  Text(formation, style: TextStyle(fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600)),
                 ]),
               ),
             ]),
@@ -9883,18 +10995,19 @@ class _MatchPageState extends State<MatchPage> {
     final id = '${p['athlete']?['id']}';
     final jersey = '${p['jersey'] ?? ''}' == 'null' ? '' : '${p['jersey'] ?? ''}';
     final flag = _flags[id] ?? '';
-    final outMin = p['subbedOut'] == true ? subOutMinute(p) : '';
+    final badges = lineInfo.isEmpty; // بوضع المعلومات تختفي الشارات
+    final outMin = badges && p['subbedOut'] == true ? subOutMinute(p) : '';
     final shadow = [Shadow(color: Color(0xD9000000), blurRadius: 3, offset: Offset(0, 1))];
     final info = lineInfo == 'age'
         ? ((_ages[id] ?? '').isEmpty ? '' : t('${_ages[id]} سنة', '${_ages[id]} yrs'))
         : lineInfo == 'pos'
             ? posFullName('${p['position']?['abbreviation'] ?? ''}')
             : '';
-    const ph = 42.0;
+    const ph = 36.0;
     return GestureDetector(
       onTap: () => showPlayer(p),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        SizedBox(height: 15, child: outMin.isEmpty ? null : Text(outMin, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white, shadows: shadow))),
+        SizedBox(height: 14, child: outMin.isEmpty ? null : Text(outMin, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Colors.white, shadows: shadow))),
         SizedBox(
           width: ph,
           height: ph,
@@ -9910,68 +11023,68 @@ class _MatchPageState extends State<MatchPage> {
               ),
               child: ClipOval(child: playerPhoto(p['athlete'], ph - 4, jersey: jersey, light: true, numberFallback: false)),
             ),
-            if (r != null)
+            if (badges && r != null)
               Positioned(
-                top: -8,
-                right: -18,
+                top: -7,
+                right: -16,
                 child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 5),
-                  decoration: BoxDecoration(color: ratingColor(r), borderRadius: BorderRadius.circular(8), boxShadow: [BoxShadow(color: Color(0x4D000000), blurRadius: 3, offset: Offset(0, 1))]),
-                  child: Text(r.toStringAsFixed(1), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.white)),
+                  padding: EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(color: ratingColor(r), borderRadius: BorderRadius.circular(7), boxShadow: [BoxShadow(color: Color(0x4D000000), blurRadius: 3, offset: Offset(0, 1))]),
+                  child: Text(r.toStringAsFixed(1), style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Colors.white)),
                 ),
               ),
-            if (p['subbedOut'] == true)
+            if (badges && p['subbedOut'] == true)
               Positioned(
-                top: 10,
-                left: -15,
+                top: 9,
+                left: -13,
                 child: Container(
-                  width: 19,
-                  height: 19,
+                  width: 16,
+                  height: 16,
                   decoration: BoxDecoration(color: Color(0xFFDC2626), shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x4D000000), blurRadius: 3)]),
-                  child: Icon(Icons.arrow_back, size: 13, color: Colors.white),
+                  child: Icon(Icons.arrow_back, size: 11, color: Colors.white),
                 ),
               ),
-            if (mk['y']! > 0 || mk['r']! > 0)
+            if (badges && (mk['y']! > 0 || mk['r']! > 0))
               Positioned(
-                top: 15,
-                right: -7,
+                top: 12,
+                right: -6,
                 child: Container(
-                  width: 9,
-                  height: 12,
+                  width: 8,
+                  height: 11,
                   decoration: BoxDecoration(color: mk['r']! > 0 ? Color(0xFFDC2626) : Color(0xFFFACC15), borderRadius: BorderRadius.circular(2), boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 3)]),
                 ),
               ),
-            if (mk['g']! > 0)
+            if (badges && mk['g']! > 0)
               Positioned(
-                bottom: -6,
-                right: -9,
+                bottom: -5,
+                right: -7,
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Container(
-                    width: 19,
-                    height: 19,
-                    decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x73000000), blurRadius: 2, offset: Offset(0, 1))]),
-                    child: Icon(Icons.sports_soccer, size: 17, color: Color(0xFF111111)),
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x80000000), blurRadius: 2, offset: Offset(0, 1))]),
+                    child: Icon(Icons.sports_soccer, size: 15, color: Color(0xFF111111)),
                   ),
-                  if (mk['g']! > 1) Text('×${mk['g']}', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Colors.white, shadows: shadow)),
+                  if (mk['g']! > 1) Text('×${mk['g']}', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: Colors.white, shadows: shadow)),
                 ]),
               ),
-            if (mk['a']! > 0)
+            if (badges && mk['a']! > 0)
               Positioned(
-                bottom: -6,
-                left: -4,
+                bottom: -5,
+                left: -5,
                 child: Container(
-                  width: 19,
-                  height: 19,
+                  width: 16,
+                  height: 16,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x4D000000), blurRadius: 3)]),
-                  child: Text('👟', style: TextStyle(fontSize: 10)),
+                  child: Text('👟', style: TextStyle(fontSize: 9)),
                 ),
               ),
           ]),
         ),
-        SizedBox(height: 5),
+        SizedBox(height: 4),
         Row(mainAxisSize: MainAxisSize.min, children: [
-          if (p['captain'] == true) ...[
+          if (badges && p['captain'] == true) ...[
             Container(
               width: 15,
               height: 15,
@@ -9986,7 +11099,7 @@ class _MatchPageState extends State<MatchPage> {
               lastName('${p['athlete']?['displayName'] ?? ''}'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white, shadows: shadow),
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Colors.white, shadows: shadow),
             ),
           ),
         ]),
