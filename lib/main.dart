@@ -49,7 +49,7 @@ const subBlue = Color(0xFF60A5FA);
 const lossRed = Color(0xFFB91C1C);
 
 const api = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const appVersion = '3.9.0';
+const appVersion = '3.9.1';
 
 // ----- أسماء الإحصائيات -----
 const statNames = {
@@ -189,6 +189,11 @@ final kuPats = <List<dynamic>>[
 ];
 
 const kuMap = <String, String>{
+  'جوائز فردية': 'خەڵاتی تاکەکەسی',
+  'المصدر: ويكيبيديا (قسم الألقاب)، والمراكز الثانية ما محسوبة.': 'سەرچاوە: ویکیپیدیا (بەشی نازناوەکان)، پلەی دووەم ناژمێردرێت.',
+  'مباريات الأندية': 'یارییەکانی یانە',
+  'مباريات أساسي (أندية)': 'یاری سەرەکی (یانە)',
+  'أرقام الأندية من سجلات ESPN، وأرقام المنتخب من ويكيبيديا.': 'ژمارەکانی یانە لە ESPN، ژمارەکانی هەڵبژاردە لە ویکیپیدیا.',
   'تسجيل الدخول': 'چوونەژوورەوە',
   'سجّل دخولك حتى تنحفظ متابعاتك ومحفظتك': 'بچۆ ژوورەوە بۆ پاشەکەوتکردنی بەدواداچوون و جزدانەکەت',
   'صور اللاعبين بالواي فاي بس': 'وێنەی یاریزانان تەنها بە وایفای',
@@ -4803,6 +4808,40 @@ class _MatchesScreenState extends State<MatchesScreen> {
   final sc = ScrollController();
   static const centerKey = ValueKey('today-center');
   bool showToday = false;
+  // التاريخ الثابت فوق: يتغير بس من تنتقل ليوم ثاني
+  final Map<int, GlobalKey> hdrKeys = {};
+  final listKey = GlobalKey();
+  int? stickyDay;
+
+  void updateSticky() {
+    final lb = listKey.currentContext?.findRenderObject() as RenderBox?;
+    if (lb == null || !lb.attached) return;
+    final top = lb.localToGlobal(Offset.zero).dy;
+    int? best;
+    double bestY = -1e9;
+    var firstVisibleAbove = false;
+    for (final e in hdrKeys.entries) {
+      final rb = e.value.currentContext?.findRenderObject() as RenderBox?;
+      if (rb == null || !rb.attached) continue;
+      final y = rb.localToGlobal(Offset.zero).dy - top;
+      // آخر عنوان يوم صار فوق حافة القائمة
+      if (y <= 2 && y > bestY) {
+        bestY = y;
+        best = e.key;
+        firstVisibleAbove = true;
+      }
+    }
+    final v = firstVisibleAbove ? best : null;
+    if (v != stickyDay) setState(() => stickyDay = v);
+  }
+
+  int dayCount(DayData d) {
+    var n = 0;
+    for (final l in d.leagues) {
+      n += l.matches.where(keep).length;
+    }
+    return n;
+  }
 
   @override
   void initState() {
@@ -4823,6 +4862,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
     if (p.pixels >= p.maxScrollExtent - 500) store.loadNext();
     final sh = p.pixels < -250;
     if (sh != showToday) setState(() => showToday = sh);
+    updateSticky();
   }
 
   void toTop() {
@@ -4870,6 +4910,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
     final count = groups.values.fold<int>(0, (a, m) => a + m.length);
     return Column(children: [
       Padding(
+        key: hdrKeys.putIfAbsent(d.offset, () => GlobalKey()),
         padding: EdgeInsets.fromLTRB(16, 12, 16, 10),
         child: Column(children: [
           Text.rich(
@@ -5001,7 +5042,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
       Expanded(
         child: s.loading && s.days[0].leagues.isEmpty
             ? Center(child: CircularProgressIndicator(color: greenL))
-            : Stack(children: [
+            : Stack(key: listKey, children: [
                 CustomScrollView(
                   controller: sc,
                   center: centerKey,
@@ -5023,6 +5064,34 @@ class _MatchesScreenState extends State<MatchesScreen> {
                     ),
                   ],
                 ),
+                // التاريخ الثابت فوق القائمة
+                if (stickyDay != null)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: Builder(builder: (_) {
+                      final all = [...s.past, ...s.days];
+                      final d = all.where((x) => x.offset == stickyDay).toList();
+                      final n = d.isEmpty ? 0 : dayCount(d.first);
+                      return Container(
+                        padding: EdgeInsets.symmetric(vertical: 9),
+                        decoration: BoxDecoration(
+                          color: bg,
+                          border: Border(bottom: BorderSide(color: divider)),
+                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .25), blurRadius: 6, offset: Offset(0, 2))],
+                        ),
+                        child: Text.rich(
+                          TextSpan(children: [
+                            TextSpan(text: s.dayLabel(stickyDay!), style: TextStyle(fontWeight: FontWeight.w600)),
+                            TextSpan(text: '  (${t('$n مباريات', '$n matches')})', style: TextStyle(color: mute)),
+                          ]),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 14.5),
+                        ),
+                      );
+                    }),
+                  ),
                 if (showToday)
                   Positioned(
                     bottom: 14,
@@ -6438,12 +6507,27 @@ class _AltPhotoState extends State<AltPhoto> {
   String? url;
 
   @override
+  void didUpdateWidget(covariant AltPhoto old) {
+    super.didUpdateWidget(old);
+    // لاعب ثاني بنفس المكان: نرجع ندور على صورته هو
+    if (old.id != widget.id) {
+      url = null;
+      _resolve();
+    }
+  }
+
+  @override
   void initState() {
     super.initState();
-    url = PhotoResolver.cached(widget.id);
+    _resolve();
+  }
+
+  void _resolve() {
+    final id = widget.id;
+    url = PhotoResolver.cached(id);
     if (url == null) {
-      PhotoResolver.resolve(widget.id, widget.name).then((u) {
-        if (mounted) setState(() => url = u);
+      PhotoResolver.resolve(id, widget.name).then((u) {
+        if (mounted && widget.id == id) setState(() => url = u);
       });
     }
   }
@@ -6473,14 +6557,14 @@ Widget playerPhoto(dynamic athlete, double size, {String jersey = '', bool light
   // إذا ESPN ما عنده صورة ندور بمصادر ثانية
   final alt = (id.isEmpty || id == 'null' || name.isEmpty || name == 'null')
       ? fb
-      : ClipOval(child: Container(width: size, height: size, color: light ? Color(0xFFDDE3DF) : chip2, child: AltPhoto(id: id, name: name, size: size, fallback: fb)));
+      : ClipOval(child: Container(width: size, height: size, color: light ? Color(0xFFDDE3DF) : chip2, child: AltPhoto(key: ValueKey('alt$id'), id: id, name: name, size: size, fallback: fb)));
   if (u.isEmpty) return alt;
   return ClipOval(
     child: Container(
       width: size,
       height: size,
       color: light ? Color(0xFFDDE3DF) : chip2,
-      child: Image.network(u, width: size, height: size, fit: BoxFit.cover, alignment: Alignment.topCenter, errorBuilder: (_, __, ___) => alt),
+      child: Image.network(u, key: ValueKey(u), width: size, height: size, fit: BoxFit.cover, alignment: Alignment.topCenter, errorBuilder: (_, __, ___) => alt),
     ),
   );
 }
@@ -7561,6 +7645,60 @@ String fullDate(dynamic x) {
   return '${d.day} ${isEn ? enMonths[d.month - 1] : L(arMonths[d.month - 1])} ${d.year}';
 }
 
+// ===== ويكيبيديا: البطولات والجوائز والمباريات الدولية =====
+String wikiClean(String x) {
+  var s = x.replaceAll(RegExp(r'<ref[^>]*/>'), '').replaceAll(RegExp(r'<ref[^>]*>.*?</ref>', dotAll: true), '').replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
+  // قوالب بسيطة نخلي نصها
+  for (var k = 0; k < 4; k++) {
+    s = s.replaceAllMapped(RegExp(r'\{\{\s*(?:nowrap|small|nobold|bold|abbr|lang\|[a-z-]+)\s*\|([^{}|]*)(?:\|[^{}]*)?\}\}', caseSensitive: false), (m) => m[1]!);
+  }
+  for (var k = 0; k < 6; k++) {
+    final n = s.replaceAll(RegExp(r'\{\{[^{}]*\}\}'), '');
+    if (n == s) break;
+    s = n;
+  }
+  s = s.replaceAllMapped(RegExp(r'\[\[([^\]|]*)\|([^\]]*)\]\]'), (m) => m[2]!).replaceAllMapped(RegExp(r'\[\[([^\]]*)\]\]'), (m) => m[1]!);
+  s = s.replaceAll("'''", '').replaceAll("''", '').replaceAll(RegExp(r'<[^>]+>'), '').replaceAll('&nbsp;', ' ').replaceAll('&ndash;', '–');
+  return s.replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+Future<String> wikiRaw(String title) async {
+  for (var hop = 0; hop < 2; hop++) {
+    final r = await http
+        .get(Uri.parse('https://en.wikipedia.org/w/index.php?title=${Uri.encodeComponent(title.replaceAll(' ', '_'))}&action=raw'), headers: {'User-Agent': 'HadafApp/1.0 (football scores)'})
+        .timeout(Duration(seconds: 15));
+    if (r.statusCode != 200) return '';
+    final body = utf8.decode(r.bodyBytes);
+    final red = RegExp(r'^#REDIRECT\s*\[\[([^\]|#]+)', caseSensitive: false).firstMatch(body.trimLeft());
+    if (red == null) return body;
+    title = red.group(1)!;
+  }
+  return '';
+}
+
+// يلكى صفحة اللاعب بويكيبيديا ويتأكد إنها مال لاعب كرة قدم
+Future<String> wikiPlayerPage(String name, {String dob = ''}) async {
+  final titles = <String>['$name (footballer)', name];
+  try {
+    final r = await getJson('https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${Uri.encodeComponent('$name footballer')}&srlimit=5&format=json');
+    for (final x in ((r['query']?['search'] as List?) ?? [])) {
+      titles.add('${x['title']}');
+    }
+  } catch (_) {}
+  final last = foldAccents(name).toLowerCase().split(' ').last;
+  for (final tl in titles.toSet().take(7)) {
+    if (!foldAccents(tl).toLowerCase().contains(last)) continue;
+    try {
+      final raw = await wikiRaw(tl);
+      if (!raw.contains('Infobox football biography')) continue;
+      // إذا عدنا تاريخ الميلاد نتأكد منه
+      if (dob.length >= 4 && !raw.contains(dob.substring(0, 4))) continue;
+      return raw;
+    } catch (_) {}
+  }
+  return '';
+}
+
 class PlayerPage extends StatefulWidget {
   final String id, name;
   final dynamic matchEntry; // إذا جاي من تشكيلة مباراة
@@ -7751,7 +7889,11 @@ class _PlayerPageState extends State<PlayerPage> {
   bool goalTypesLoading = false;
   List<String> seasonsAvail = [];
   final scannedSeasons = <String>[];
-  // البطولات (TheSportsDB)
+  // البطولات: ويكيبيديا أولاً، وإذا ما لكينا TheSportsDB
+  List<Map<String, dynamic>> wikiTrophies = []; // {name, count, seasons, team, national}
+  List<Map<String, dynamic>> wikiAwards = []; // جوائز فردية
+  int? wikiCaps, wikiNatGoals;
+  final wikiNatNames = <String>{};
   List honours = [];
   bool honoursLoading = true;
   String tsdbNat = '';
@@ -7828,7 +7970,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 final r = await getJson('$athleteApi${widget.id}/stats?team=${tm[0]}');
                 final lgOpts = filterOpts(r, 'league');
                 final lgs = {for (final l in lgOpts) l[0]: l[1]};
-                final isNat = tm[1].toLowerCase() == nat || lgOpts.any((l) => isNationalSlug(l[0]));
+                final isNat = tm[1].toLowerCase() == nat || tm[1].toLowerCase().startsWith('$nat ') || RegExp(r'\b(u-?\d{2}|olympic)\b', caseSensitive: false).hasMatch(tm[1]) || lgOpts.any((l) => isNationalSlug(l[0]));
                 if (isNat) nationalTeams.add(tm[1]);
                 final def = filterValue(r, 'league');
                 rows.addAll(parseStats(r, tm[0], tm[1], isNat, lgs, def));
@@ -7945,11 +8087,112 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   // ===== البطولات =====
+  bool wikiIsNat(String team) {
+    final tl = team.toLowerCase().trim();
+    final nat = v(info?['citizenship'] ?? info?['flag']?['alt']).toLowerCase();
+    return (nat.isNotEmpty && (tl == nat || tl.startsWith('$nat '))) ||
+        wikiNatNames.any((n) => n.toLowerCase() == tl) ||
+        RegExp(r'\b(u-?\d{2}|olympic|national)\b', caseSensitive: false).hasMatch(team);
+  }
+
+  void parseWiki(String raw) {
+    // المنتخبات والمباريات الدولية من البطاقة
+    final teams = <String, String>{};
+    for (final m in RegExp(r'^\|\s*nationalteam(\d+)\s*=\s*(.+)$', multiLine: true).allMatches(raw)) {
+      final n = wikiClean(m.group(2)!);
+      if (n.isNotEmpty) {
+        teams[m.group(1)!] = n;
+        wikiNatNames.add(n);
+      }
+    }
+    var caps = 0, goals = 0, found = false;
+    for (final e in teams.entries) {
+      if (RegExp(r'\b(u-?\d{2}|olympic|b)\b', caseSensitive: false).hasMatch(e.value)) continue;
+      final c = RegExp('^\\|\\s*nationalcaps${e.key}\\s*=\\s*(\\d+)', multiLine: true).firstMatch(raw);
+      final g = RegExp('^\\|\\s*nationalgoals${e.key}\\s*=\\s*(\\d+)', multiLine: true).firstMatch(raw);
+      if (c != null) {
+        caps += int.parse(c.group(1)!);
+        found = true;
+      }
+      if (g != null) goals += int.parse(g.group(1)!);
+    }
+    if (found) {
+      wikiCaps = caps;
+      wikiNatGoals = goals;
+    }
+    // قسم البطولات
+    final start = RegExp(r'^==\s*Honou?rs\s*==\s*$', multiLine: true).firstMatch(raw);
+    if (start == null) return;
+    final rest = raw.substring(start.end);
+    final endM = RegExp(r'^==[^=].*==\s*$', multiLine: true).firstMatch(rest);
+    final sec = endM == null ? rest : rest.substring(0, endM.start);
+    var mode = 'club';
+    var team = '';
+    for (final line0 in sec.split('\n')) {
+      final line = line0.trim();
+      if (line.isEmpty) continue;
+      final h = RegExp(r'^(={3,})\s*(.*?)\s*\1$').firstMatch(line);
+      if (h != null) {
+        final title = wikiClean(h.group(2)!);
+        final tl = title.toLowerCase();
+        if (tl.contains('individual') || tl.contains('orders') || tl.contains('decorations')) {
+          mode = 'ind';
+          team = '';
+        } else if (tl.contains('international')) {
+          mode = 'nat';
+          team = '';
+        } else if (tl == 'club' || tl == 'clubs') {
+          mode = 'club';
+          team = '';
+        } else {
+          team = title;
+          mode = wikiIsNat(title) ? 'nat' : 'club';
+        }
+        continue;
+      }
+      if (line.startsWith("'''") || line.startsWith(';')) {
+        final title = wikiClean(line.replaceFirst(';', ''));
+        if (title.isEmpty) continue;
+        final tl = title.toLowerCase();
+        team = title;
+        if (tl.contains('individual') || tl.contains('orders') || tl.contains('decorations')) {
+          mode = 'ind';
+        } else {
+          mode = wikiIsNat(title) ? 'nat' : 'club';
+        }
+        continue;
+      }
+      if (!line.startsWith('*')) continue;
+      final text = wikiClean(line.replaceFirst(RegExp(r'^\*+'), ''));
+      if (text.isEmpty) continue;
+      final low = text.toLowerCase();
+      if (RegExp(r'runner|third place|third-place|fourth place|silver|bronze|2nd place|3rd place|second place').hasMatch(low)) continue;
+      final ci = text.indexOf(':');
+      final name = (ci > 0 ? text.substring(0, ci) : text).trim();
+      final seasons = ci > 0 ? text.substring(ci + 1).split(RegExp(r'[,;]')).map((x) => x.trim()).where((x) => RegExp(r'\d').hasMatch(x)).toList() : <String>[];
+      final count = seasons.isEmpty ? 1 : seasons.length;
+      if (name.isEmpty) continue;
+      if (mode == 'ind') {
+        wikiAwards.add({'name': name, 'count': count, 'seasons': seasons});
+      } else {
+        wikiTrophies.add({'name': name, 'count': count, 'seasons': seasons, 'team': team, 'national': mode == 'nat' || wikiIsNat(team)});
+      }
+    }
+  }
+
   Future<void> loadHonours() async {
     try {
       final name = v(info?['displayName']).isEmpty ? widget.name : v(info?['displayName']);
       final dob = DateTime.tryParse(v(info?['dateOfBirth']));
       final dobS = dob == null ? '' : '${dob.year}-${two(dob.month)}-${two(dob.day)}';
+      try {
+        final raw = await wikiPlayerPage(name, dob: dobS);
+        if (raw.isNotEmpty) parseWiki(raw);
+      } catch (_) {}
+      if (wikiTrophies.isNotEmpty || wikiAwards.isNotEmpty) {
+        if (mounted) setState(() => honoursLoading = false);
+        return;
+      }
       dynamic pick;
       for (final n in {name, foldAccents(name)}) {
         final r = await getJson('$tsdb/searchplayers.php?p=${Uri.encodeComponent(n.replaceAll(' ', '_'))}');
@@ -8013,8 +8256,19 @@ class _PlayerPageState extends State<PlayerPage> {
       );
     }
     if (careerRows.isEmpty) return SizedBox();
-    num sum(String k, bool? nat) => careerRows.where((r) => nat == null || r['national'] == nat).fold<num>(0, (a, r) => a + rowNum(r, k));
+    num sum0(String k, bool? nat) => careerRows.where((r) => nat == null || r['national'] == nat).fold<num>(0, (a, r) => a + rowNum(r, k));
+    // أهداف المنتخب: ويكيبيديا أدق من ESPN للمباريات الدولية القديمة
+    num sum(String k, bool? nat) {
+      if (k == 'totalGoals' && wikiNatGoals != null) {
+        final n = math.max(sum0(k, true), wikiNatGoals!);
+        if (nat == true) return n;
+        if (nat == null) return sum0(k, false) + n;
+      }
+      return sum0(k, nat);
+    }
+
     num apps(bool? nat) => careerRows.where((r) => nat == null || r['national'] == nat).fold<num>(0, (a, r) => a + rowApps(r));
+    final hasSubs = careerRows.any((r) => (r['vals'] as Map<String, String>).containsKey('subIns') || (r['vals'] as Map<String, String>).containsKey('appearances'));
     final yrs = careerRows.map((r) => r['yr'] as int).where((y) => y > 0).toList();
     final span = yrs.isEmpty ? '' : '${yrs.reduce((a, b) => a < b ? a : b)} – ${yrs.reduce((a, b) => a > b ? a : b)}';
     Widget block(Widget icon, String label, String key, {Color? c}) => Padding(
@@ -8036,15 +8290,18 @@ class _PlayerPageState extends State<PlayerPage> {
           padding: EdgeInsets.fromLTRB(4, 8, 4, 4),
           child: IntrinsicHeight(
             child: Row(children: [
-              infoCell('${apps(null).round()}', t('المباريات', 'Appearances'), top: plStatIcon('appearances', size: 22)),
+              infoCell('${apps(false).round()}', hasSubs ? t('مباريات الأندية', 'Club apps') : t('مباريات أساسي (أندية)', 'Club starts'), top: plStatIcon('appearances', size: 22)),
               infoCell('${sum('goalAssists', null).round()}', t('صناعة الأهداف', 'Assists'), top: plStatIcon('goalAssists', size: 22)),
-              infoCell(nationalTeams.isEmpty ? '-' : '${apps(true).round()}', t('مباريات دولية', 'Caps'), top: Icon(Icons.flag_outlined, size: 22, color: greenL)),
+              infoCell(wikiCaps != null ? '$wikiCaps' : (nationalTeams.isEmpty ? '-' : '${apps(true).round()}'), t('مباريات دولية', 'Caps'), top: Icon(Icons.flag_outlined, size: 22, color: greenL)),
             ]),
           ),
         ),
         Padding(
           padding: EdgeInsets.fromLTRB(14, 0, 14, 12),
-          child: Text(t('حسب سجلات ESPN المتوفرة، والمواسم القديمة جداً ممكن تكون ناقصة.', 'Based on available ESPN records; very old seasons may be missing.'),
+          child: Text(
+              wikiNatGoals != null
+                  ? t('أرقام الأندية من سجلات ESPN، وأرقام المنتخب من ويكيبيديا.', 'Club figures from ESPN records; national-team figures from Wikipedia.')
+                  : t('حسب سجلات ESPN المتوفرة، والمواسم القديمة جداً ممكن تكون ناقصة.', 'Based on available ESPN records; very old seasons may be missing.'),
               textAlign: TextAlign.center, style: TextStyle(fontSize: 10.5, color: mute)),
         ),
       ]),
@@ -8129,8 +8386,86 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
+  Widget wikiHonoursCard() {
+    final club = wikiTrophies.where((h) => h['national'] != true).toList();
+    final nat = wikiTrophies.where((h) => h['national'] == true).toList();
+    int total(List<Map<String, dynamic>> l) => l.fold(0, (a, h) => a + (h['count'] as int));
+    final awardsTotal = total(wikiAwards);
+    Widget row(Map<String, dynamic> h, {bool award = false}) {
+      final seasons = (h['seasons'] as List).join('، ');
+      final team = '${h['team'] ?? ''}';
+      return Container(
+        padding: EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: divider))),
+        child: Row(children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(color: (award ? Color(0xFF60A5FA) : Color(0xFFF5C518)).withValues(alpha: .15), shape: BoxShape.circle),
+            child: Icon(award ? Icons.military_tech : Icons.emoji_events, size: 19, color: award ? Color(0xFF60A5FA) : Color(0xFFF5C518)),
+          ),
+          SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${h['name']}', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500)),
+              if (team.isNotEmpty || seasons.isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Text([if (team.isNotEmpty && !award) team, if (seasons.isNotEmpty) seasons].join(' · '),
+                      maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: mute, height: 1.4)),
+                ),
+            ]),
+          ),
+          SizedBox(width: 6),
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(color: chip2, borderRadius: BorderRadius.circular(10)),
+            child: Text('×${h['count']}', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+          ),
+        ]),
+      );
+    }
+
+    Widget head(IconData i, String title, int n) => Padding(
+          padding: EdgeInsets.fromLTRB(14, 14, 14, 6),
+          child: Row(children: [
+            Icon(i, size: 16, color: mute),
+            SizedBox(width: 6),
+            Text('$title ($n)', style: TextStyle(fontSize: 12.5, color: gray, fontWeight: FontWeight.w600)),
+          ]),
+        );
+
+    return boxCard(
+      margin: EdgeInsets.fromLTRB(12, 0, 12, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        cardTitle(t('البطولات', 'Trophies'), trailing: Icon(Icons.emoji_events, size: 20, color: Color(0xFFF5C518))),
+        Padding(
+          padding: EdgeInsets.fromLTRB(14, 12, 14, 4),
+          child: Column(children: [
+            bigStatHeader(Icon(Icons.emoji_events, size: 20, color: Color(0xFFF5C518)), t('مجموع البطولات', 'Total trophies'), '${total(wikiTrophies)}'),
+            SizedBox(height: 8),
+            splitPills(total(club), total(nat), c: Color(0xFFF5C518)),
+            if (awardsTotal > 0) ...[
+              SizedBox(height: 8),
+              miniPill(Icons.military_tech, t('جوائز فردية', 'Individual awards'), '$awardsTotal', Color(0xFF60A5FA)),
+            ],
+          ]),
+        ),
+        if (club.isNotEmpty) ...[head(Icons.shield_outlined, t('مع الأندية', 'With clubs'), total(club)), for (final h in club) row(h)],
+        if (nat.isNotEmpty) ...[head(Icons.flag_outlined, t('مع المنتخب', 'With national team'), total(nat)), for (final h in nat) row(h)],
+        if (wikiAwards.isNotEmpty) ...[head(Icons.military_tech, t('جوائز فردية', 'Individual awards'), awardsTotal), for (final h in wikiAwards) row(h, award: true)],
+        Padding(
+          padding: EdgeInsets.fromLTRB(14, 8, 14, 12),
+          child: Text(t('المصدر: ويكيبيديا (قسم الألقاب)، والمراكز الثانية ما محسوبة.', 'Source: Wikipedia honours; runner-up places are not counted.'),
+              textAlign: TextAlign.center, style: TextStyle(fontSize: 10.5, color: mute)),
+        ),
+      ]),
+    );
+  }
+
   Widget honoursCard() {
     if (honoursLoading) return SizedBox();
+    if (wikiTrophies.isNotEmpty || wikiAwards.isNotEmpty) return wikiHonoursCard();
     final nat = honours.where(honourNational).toList();
     final club = honours.where((h) => !honourNational(h)).toList();
     Widget group(String title, List list, IconData ic) {
@@ -9406,15 +9741,19 @@ class _MatchPageState extends State<MatchPage> {
     final fav = store.isFav('M:${m.id}');
     final round = '${comp?['series']?['summary'] ?? sm?['header']?['week'] ?? ''}';
     final sub = [if (round.isNotEmpty && round != 'null') t('الجولة $round', 'Round $round')].join(' · ');
-    // الشريط ينضغط لما تسحب لفوق (0 = كامل، 1 = مضغوط)
-    final tc = (scrollY / 180).clamp(0.0, 1.0).toDouble();
-    final mini = ((tc - .55) / .4).clamp(0.0, 1.0).toDouble();
+    // الشريط ينضغط لما تسحب لفوق (0 = كامل، 1 = مضغوط) بحركة وحدة بدون رجفة
     return Scaffold(
       body: SafeArea(
         child: Stack(children: [
         Column(children: [
           FlagStrip(),
-          Container(
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: collapsed ? 1.0 : 0.0),
+            duration: Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            builder: (context, tc, _) {
+            final mini = ((tc - .55) / .4).clamp(0.0, 1.0).toDouble();
+            return Container(
             decoration: BoxDecoration(color: headerBg, boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .45 * tc), blurRadius: 10, offset: Offset(0, 2))]),
             padding: EdgeInsets.fromLTRB(8, 0, 8, 14 * (1 - tc)),
             child: Column(children: [
@@ -9496,6 +9835,8 @@ class _MatchPageState extends State<MatchPage> {
                 ),
               ),
             ]),
+          );
+            },
           ),
           // التبويبات
           Container(
@@ -9537,8 +9878,13 @@ class _MatchPageState extends State<MatchPage> {
                 : NotificationListener<ScrollNotification>(
                     onNotification: (n) {
                       if (n.metrics.axis == Axis.vertical && n.depth == 0) {
-                        final y = n.metrics.pixels.clamp(0.0, 400.0).toDouble();
-                        if ((y - scrollY).abs() > 1 || (y == 0 && scrollY != 0)) setState(() => scrollY = y);
+                        final y = n.metrics.pixels;
+                        // ينضغط بعد 70 بكسل، ويرجع بس من توصل للأعلى، والمحتوى لازم يكون طويل كفاية
+                        if (!collapsed && y > 70 && n.metrics.maxScrollExtent > 260) {
+                          setState(() => collapsed = true);
+                        } else if (collapsed && y <= 4) {
+                          setState(() => collapsed = false);
+                        }
                         if (showHint && y > 30) hideHint();
                       }
                       return false;
@@ -9585,7 +9931,7 @@ class _MatchPageState extends State<MatchPage> {
     );
   }
 
-  double scrollY = 0;
+  bool collapsed = false;
   static bool _hintSeen = false;
   bool showHint = !_hintSeen;
 
@@ -9600,35 +9946,51 @@ class _MatchPageState extends State<MatchPage> {
     final id = '${tm['team']?['id']}';
     final f = store.isFav(id);
     final sc = loading ? '' : scorersFor(id);
+    void openTeam() => Navigator.push(context, MaterialPageRoute(builder: (_) => TeamPage(id: id, leagueId: m.leagueId, name: teamName(tm), logoUrl: '${tm['team']?['logo'] ?? ''}')));
     return Column(children: [
-      GestureDetector(
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TeamPage(id: id, leagueId: m.leagueId, name: teamName(tm), logoUrl: '${tm['team']?['logo'] ?? ''}'))),
-        onLongPress: () => store.toggle(id, team: tm['team']),
-        child: teamLogo(tm, 46),
+      // الشعار وزر المتابعة جوّاه
+      SizedBox(
+        width: 84,
+        height: 66,
+        child: Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
+          GestureDetector(onTap: openTeam, child: teamLogo(tm, 50)),
+          Positioned(
+            bottom: 0,
+            child: GestureDetector(
+              onTap: () => store.toggle(id, team: tm['team']),
+              child: Container(
+                height: 20,
+                padding: EdgeInsets.symmetric(horizontal: 9),
+                decoration: BoxDecoration(
+                  color: f ? green : headerBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: f ? green : greenBorder),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(f ? Icons.check : Icons.add, size: 12, color: f ? Colors.white : greenL),
+                  SizedBox(width: 3),
+                  Text(f ? t('متابَع', 'Following') : t('متابعة', 'Follow'), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: f ? Colors.white : greenL)),
+                ]),
+              ),
+            ),
+          ),
+        ]),
       ),
       SizedBox(height: 6),
       GestureDetector(
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TeamPage(id: id, leagueId: m.leagueId, name: teamName(tm), logoUrl: '${tm['team']?['logo'] ?? ''}'))),
+        onTap: openTeam,
         child: Text(teamName(tm), textAlign: TextAlign.center, maxLines: 2, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, height: 1.3)),
       ),
+      // اللي سجلوا تحت الشعار
       if (sc.isNotEmpty)
         Padding(
           padding: EdgeInsets.only(top: 4),
-          child: Text(sc, textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: mute, height: 1.5)),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.sports_soccer, size: 11, color: mute)),
+            SizedBox(width: 4),
+            Flexible(child: Text(sc, textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: mute, height: 1.5))),
+          ]),
         ),
-      SizedBox(height: 6),
-      GestureDetector(
-        onTap: () => store.toggle(id, team: tm['team']),
-        child: Container(
-          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-          decoration: BoxDecoration(
-            color: f ? green : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: f ? green : greenBorder),
-          ),
-          child: Text(f ? t('متابَع', 'Following') : t('متابعة', 'Follow'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: f ? Colors.white : greenL)),
-        ),
-      ),
     ]);
   }
 
@@ -10940,7 +11302,7 @@ class _MatchPageState extends State<MatchPage> {
               left: w * x / 100 - cellW / 2,
               top: pitchH * y / 100 - 32,
               width: cellW,
-              child: PopIn(delay: Duration(milliseconds: 45 * idx++), child: pitchPlayer(row[j], cellW)),
+              child: PopIn(key: ValueKey('p$side-${row[j]['athlete']?['id']}'), delay: Duration(milliseconds: 45 * idx++), child: pitchPlayer(row[j], cellW)),
             ));
           }
         }
