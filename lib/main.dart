@@ -28,6 +28,8 @@ Color get chip => store.light ? const Color(0xFFEEF1EF) : const Color(0xFF1A1F1C
 Color get chip2 => store.light ? const Color(0xFFE6EAE8) : const Color(0xFF1F2421);
 Color get border => store.light ? const Color(0xFFDDE3DF) : const Color(0xFF232926);
 Color get divider => store.light ? const Color(0xFFE9EDEB) : const Color(0xFF1F2421);
+Color get matchCard => store.light ? const Color(0xFFFFFFFF) : const Color(0xFF1B2320);
+Color get matchLine => store.light ? const Color(0xFFDCE3DF) : const Color(0xFF2A3530);
 Color get rowLine => store.light ? const Color(0xFFEEF1EF) : const Color(0xFF1B201D);
 Color get headerBg => store.light ? const Color(0xFFE2F1E8) : const Color(0xFF13261B);
 Color get navBg => store.light ? const Color(0xFFFFFFFF) : const Color(0xFF121614);
@@ -49,7 +51,7 @@ const subBlue = Color(0xFF60A5FA);
 const lossRed = Color(0xFFB91C1C);
 
 const api = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const appVersion = '3.9.1';
+const appVersion = '3.9.2';
 
 // ----- أسماء الإحصائيات -----
 const statNames = {
@@ -1104,26 +1106,64 @@ String hm(DateTime d) {
   return '$h:${two(d.minute)} ${isEn ? (pm ? 'PM' : 'AM') : isKu ? (pm ? 'د.ن' : 'پ.ن') : (pm ? 'م' : 'ص')}';
 }
 
-// وحدات القياس: متري / أمريكي / بريطاني
+num? _numIn(String s) => num.tryParse(RegExp(r'\d+(\.\d+)?').firstMatch(s)?.group(0) ?? '');
+
+// نحول أي صيغة (إنش، قدم، متر، سم) لسنتيمتر
+double? heightCm(dynamic a) {
+  final raw = '${a?['height'] ?? ''}'.trim();
+  final disp = '${a?['displayHeight'] ?? ''}'.trim();
+  for (final s0 in [disp, raw]) {
+    final s = s0.toLowerCase();
+    if (s.isEmpty || s == 'null') continue;
+    final ft = RegExp("(\\d+)\\s*['’′]\\s*(\\d+)?").firstMatch(s);
+    if (ft != null) return (int.parse(ft.group(1)!) * 12 + int.parse(ft.group(2) ?? '0')) * 2.54;
+    final n = _numIn(s);
+    if (n == null || n <= 0) continue;
+    if (s.contains('cm')) return n.toDouble();
+    if (RegExp(r'\d\s*m\b').hasMatch(s) || (n > 1.3 && n < 2.3)) return n * 100.0;
+    if (s.contains('in')) return n * 2.54;
+    if (n > 100) return n.toDouble(); // أكيد سم
+    return n * 2.54; // ESPN يعطي إنش
+  }
+  return null;
+}
+
+// نحول أي صيغة (باوند، ستون، كغم) لكيلوغرام
+double? weightKg(dynamic a) {
+  final raw = '${a?['weight'] ?? ''}'.trim();
+  final disp = '${a?['displayWeight'] ?? ''}'.trim();
+  for (final s0 in [disp, raw]) {
+    final s = s0.toLowerCase();
+    if (s.isEmpty || s == 'null') continue;
+    final n = _numIn(s);
+    if (n == null || n <= 0) continue;
+    if (s.contains('kg')) return n.toDouble();
+    final st = RegExp(r'(\d+)\s*st\b\D*(\d+)?').firstMatch(s);
+    if (st != null) return (int.parse(st.group(1)!) * 14 + int.parse(st.group(2) ?? '0')) * 0.4536;
+    return n * 0.4536; // ESPN يعطي باوند
+  }
+  return null;
+}
+
+// وحدات القياس: متري / أمريكي / بريطاني (تنطبق على كل التطبيق)
 String fmtHeight(dynamic a) {
-  final inch = num.tryParse('${a?['height'] ?? ''}');
-  final disp = '${a?['displayHeight'] ?? ''}';
-  if (inch == null || inch <= 0) return disp == 'null' ? '' : disp;
-  if (store.units == 'metric') return '${(inch * 2.54).round()} ${t('سم', 'cm')}';
-  final i = inch.round();
+  final cm = heightCm(a);
+  if (cm == null) return '';
+  if (store.units == 'metric') return '${cm.round()} ${t('سم', 'cm')}';
+  final i = (cm / 2.54).round();
   return '${i ~/ 12}\' ${i % 12}"';
 }
 
 String fmtWeight(dynamic a) {
-  final lb = num.tryParse('${a?['weight'] ?? ''}');
-  final disp = '${a?['displayWeight'] ?? ''}';
-  if (lb == null || lb <= 0) return disp == 'null' ? '' : disp;
-  if (store.units == 'us') return '${lb.round()} ${t('باوند', 'lb')}';
+  final kg = weightKg(a);
+  if (kg == null) return '';
+  if (store.units == 'metric') return '${kg.round()} ${t('كغم', 'kg')}';
+  final lb = kg / 0.4536;
   if (store.units == 'uk') {
     final st = lb ~/ 14;
     return '$st ${t('ستون', 'st')} ${(lb - st * 14).round()} ${t('باوند', 'lb')}';
   }
-  return '${(lb * 0.4536).round()} ${t('كغم', 'kg')}';
+  return '${lb.round()} ${t('باوند', 'lb')}';
 }
 
 String fmtTemp(num c) => store.units == 'us' ? '${(c * 9 / 5 + 32).round()}°F' : '${c.round()}°C';
@@ -2596,7 +2636,7 @@ class _SettingsPageState extends StoreState<SettingsPage> {
               SizedBox(height: 8),
               group([
                 settingsItem(Icons.language, t('اللغة', 'Language'), langName(s.lang),
-                    () => pickOption<String>(context, t('اللغة', 'Language'), [['ar', 'العربية'], ['ku', 'کوردی'], ['en', 'English']], s.lang, s.setLang)),
+                    () => pickOption<String>(context, t('اللغة', 'Language'), [['ar', 'العربية'], ['en', 'English'], ['ku', 'کوردی']], s.lang, s.setLang)),
                 settingsItem(Icons.home_outlined, t('الشاشة الرئيسية', 'Start screen'), tabNames[s.startTab],
                     () => pickOption<int>(context, t('أول شاشة تفتح', 'Start screen'), [for (var i = 0; i < tabNames.length; i++) [i, tabNames[i]]], s.startTab, s.setStartTab)),
                 settingsItem(Icons.font_download_outlined, t('كل الخطوط', 'All fonts'), fontLabelOf(s.font), () => open(FontPickerPage())),
@@ -3376,6 +3416,7 @@ String normSearch(String s) {
 }
 
 const lawsArabicPdf = 'https://downloads.theifab.com/downloads/laws-of-the-game-202627-arabic-double-pages?l=en';
+const lawsEnglishPdf = 'https://downloads.theifab.com/downloads/laws-of-the-game-202627-double-pages?l=en';
 
 class _LawsPageState extends State<LawsPage> {
   final opened = <int>{};
@@ -3641,9 +3682,9 @@ class _LawsPageState extends State<LawsPage> {
                 SizedBox(height: 10),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white, minimumSize: Size.fromHeight(46)),
-                  onPressed: () => openLink(lawsArabicPdf),
+                  onPressed: () => openLink(lang == 1 ? lawsEnglishPdf : lawsArabicPdf),
                   icon: Icon(Icons.picture_as_pdf_outlined, size: 18),
-                  label: Text(pick(['النص الرسمي الكامل بالعربي (PDF)', 'Full official text in Arabic (PDF)', 'دەقی فەرمی تەواو بە عەرەبی (PDF)'])),
+                  label: Text(pick(['النص الرسمي الكامل بالعربي (PDF)', 'Full official text in English (PDF)', 'دەقی فەرمی تەواو (PDF · عەرەبی)'])),
                 ),
                 SizedBox(height: 8),
                 OutlinedButton.icon(
@@ -4269,7 +4310,7 @@ class _WalletPageState extends State<WalletPage> {
   Widget sheetFrame(BuildContext ctx, Widget child) => Directionality(
         textDirection: isEn ? TextDirection.ltr : TextDirection.rtl,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(14, 8, 14, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+          padding: EdgeInsets.fromLTRB(14, 8, 14, 24 + MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).viewPadding.bottom),
           child: SingleChildScrollView(child: child),
         ),
       );
@@ -4911,19 +4952,8 @@ class _MatchesScreenState extends State<MatchesScreen> {
     return Column(children: [
       Padding(
         key: hdrKeys.putIfAbsent(d.offset, () => GlobalKey()),
-        padding: EdgeInsets.fromLTRB(16, 12, 16, 10),
-        child: Column(children: [
-          Text.rich(
-            textAlign: TextAlign.center,
-            TextSpan(children: [
-              TextSpan(text: s.dayLabel(d.offset), style: TextStyle(fontWeight: FontWeight.w500)),
-              TextSpan(text: '  (${t('$count مباريات', '$count matches')})', style: TextStyle(color: mute)),
-            ]),
-            style: TextStyle(fontSize: 15),
-          ),
-          if (d.offset >= -1 && d.offset <= 1)
-            Padding(padding: EdgeInsets.only(top: 2), child: Text(longDate(s.dayDate(d.offset)), style: TextStyle(fontSize: 11, color: mute2))),
-        ]),
+        padding: EdgeInsets.fromLTRB(10, 26, 10, 14),
+        child: dayBanner(d.offset, count),
       ),
       if (groups.isEmpty)
         Padding(
@@ -5075,20 +5105,12 @@ class _MatchesScreenState extends State<MatchesScreen> {
                       final d = all.where((x) => x.offset == stickyDay).toList();
                       final n = d.isEmpty ? 0 : dayCount(d.first);
                       return Container(
-                        padding: EdgeInsets.symmetric(vertical: 9),
+                        padding: EdgeInsets.fromLTRB(10, 8, 10, 8),
                         decoration: BoxDecoration(
                           color: bg,
-                          border: Border(bottom: BorderSide(color: divider)),
-                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .25), blurRadius: 6, offset: Offset(0, 2))],
+                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .35), blurRadius: 8, offset: Offset(0, 3))],
                         ),
-                        child: Text.rich(
-                          TextSpan(children: [
-                            TextSpan(text: s.dayLabel(stickyDay!), style: TextStyle(fontWeight: FontWeight.w600)),
-                            TextSpan(text: '  (${t('$n مباريات', '$n matches')})', style: TextStyle(color: mute)),
-                          ]),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 14.5),
-                        ),
+                        child: dayBanner(stickyDay!, n, sticky: true),
                       );
                     }),
                   ),
@@ -5122,60 +5144,71 @@ class _MatchesScreenState extends State<MatchesScreen> {
     ]);
   }
 
+  // كل مباراة بكارت مستقل (بدون شريط البطولة والطي)، واسم البطولة صغير جوة الكارت
   Widget groupCard(League l, List<Game> ms, String key, int dayOffset) {
-    final closed = store.collapsedL.contains(l.id) && q.isEmpty;
-    final lc = ms.where((g) => g.isLive).length;
-    return Container(
-      margin: EdgeInsets.fromLTRB(8, 0, 8, 10),
-      decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(14)),
-      clipBehavior: Clip.antiAlias,
-      child: Column(children: [
-        InkWell(
-          onTap: () => store.toggleCollapsed(l.id),
-          onLongPress: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LeaguePage(id: l.id))),
-          child: Container(
-            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: store.light ? Color(0xFFE4E9E6) : Color(0xFF0C100E),
-              border: closed ? null : Border(bottom: BorderSide(color: divider)),
-            ),
-            child: Row(children: [
-              leagueBadge(l.logo, 26),
-              SizedBox(width: 10),
-              Expanded(
-                child: Builder(
-                  builder: (_) => Text.rich(
-                    TextSpan(children: [
-                      TextSpan(text: l.name, style: TextStyle(fontWeight: FontWeight.w700, color: txt)),
-                      TextSpan(text: '  ${l.area}', style: TextStyle(color: mute2, fontSize: 12, fontWeight: FontWeight.w400)),
-                    ]),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14.5),
-                  ),
-                ),
-              ),
-              Directionality(
-                textDirection: TextDirection.ltr,
-                child: Text.rich(TextSpan(children: [
-                  TextSpan(text: '$lc', style: TextStyle(color: lc > 0 ? liveT : mute)),
-                  TextSpan(text: '/${ms.length}', style: TextStyle(color: mute)),
-                ]), style: TextStyle(fontSize: 13)),
-              ),
-              SizedBox(width: 4),
-              Icon(closed ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_up, size: 22, color: mute),
-              InkWell(
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LeaguePage(id: l.id))),
-                customBorder: CircleBorder(),
-                child: Padding(padding: EdgeInsets.all(4), child: Icon(isEn ? Icons.chevron_right : Icons.chevron_left, size: 20, color: faint)),
-              ),
-            ]),
+    return Column(children: [
+      for (final g in ms)
+        Container(
+          margin: EdgeInsets.fromLTRB(10, 0, 10, 10),
+          decoration: BoxDecoration(
+            color: matchCard,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: matchLine),
           ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: [
+            InkWell(
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LeaguePage(id: l.id))),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(12, 9, 12, 0),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  leagueBadge(l.logo, 15),
+                  SizedBox(width: 6),
+                  Flexible(
+                    child: Text(l.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: mute2)),
+                  ),
+                ]),
+              ),
+            ),
+            BigMatchRow(g: g, dayOffset: dayOffset, last: true, topPad: 8),
+          ]),
         ),
-        if (!closed)
-          for (var i = 0; i < ms.length; i++) BigMatchRow(g: ms[i], dayOffset: dayOffset, last: i == ms.length - 1),
+    ]);
+  }
+  // فاصل اليوم: شريط مميز بين الأيام حتى ما تختلط
+  Widget dayBanner(int offset, int count, {bool sticky = false}) {
+    final s = store;
+    final today = offset == 0;
+    final d = s.dayDate(offset);
+    final pill = Container(
+      padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      decoration: BoxDecoration(
+        color: today ? green : headerBg,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: today ? green : greenBorder),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.calendar_today_rounded, size: 14, color: today ? Colors.white : greenL),
+        SizedBox(width: 7),
+        Text(s.dayLabel(offset), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: today ? Colors.white : txt)),
+        if (offset >= -1 && offset <= 1) ...[
+          SizedBox(width: 6),
+          Text(longDate(d), style: TextStyle(fontSize: 11.5, color: today ? Colors.white.withValues(alpha: .85) : mute)),
+        ],
+        SizedBox(width: 8),
+        Container(
+          padding: EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+          decoration: BoxDecoration(color: today ? Colors.white.withValues(alpha: .22) : chip2, borderRadius: BorderRadius.circular(10)),
+          child: Text('$count', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: today ? Colors.white : gray)),
+        ),
       ]),
     );
+    final line = Expanded(child: Container(height: 1, color: (today ? green : greenBorder).withValues(alpha: .7)));
+    return Row(children: [
+      line,
+      Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: pill),
+      line,
+    ]);
   }
 }
 
@@ -5184,7 +5217,8 @@ class BigMatchRow extends StatelessWidget {
   final Game g;
   final int dayOffset;
   final bool last;
-  BigMatchRow({super.key, required this.g, this.dayOffset = 0, this.last = false});
+  final double topPad;
+  BigMatchRow({super.key, required this.g, this.dayOffset = 0, this.last = false, this.topPad = 18});
 
   Widget side(dynamic team) => Expanded(
         child: Column(children: [
@@ -5212,7 +5246,7 @@ class BigMatchRow extends StatelessWidget {
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MatchPage(game: g))),
       onLongPress: () => store.toggle('M:${g.id}'),
       child: Container(
-        padding: EdgeInsets.fromLTRB(8, 18, 8, 16),
+        padding: EdgeInsets.fromLTRB(8, topPad, 8, 16),
         decoration: BoxDecoration(
           color: mine || fav ? green.withValues(alpha: .10) : null,
           border: Border(
@@ -6062,7 +6096,7 @@ class _NewsScreenState extends State<NewsScreen> {
       }());
     }
     final gjobs = [
-      for (final x in generalSources)
+      for (final x in (generalSources.take(0)))
         () async {
           try {
             return await fetchRss(x);
@@ -6141,6 +6175,7 @@ class _NewsScreenState extends State<NewsScreen> {
           ),
         ]),
       ),
+      if (false)
       Container(
         margin: EdgeInsets.fromLTRB(16, 6, 16, 4),
         padding: EdgeInsets.all(3),
@@ -9848,7 +9883,6 @@ class _MatchPageState extends State<MatchPage> {
                 ['stats', t('الإحصائيات', 'Stats')],
                 ['lineup', t('التشكيلة', 'Lineups')],
                 ['h2h', t('المواجهات', 'H2H')],
-                ['comm', t('التعليق', 'Commentary')],
               ])
                 Expanded(
                   child: InkWell(
