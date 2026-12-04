@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'dart:ui' show DartPluginRegistrant, FontFeature;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/services.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -51,7 +52,7 @@ const subBlue = Color(0xFF60A5FA);
 const lossRed = Color(0xFFB91C1C);
 
 const api = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const appVersion = '3.10.1';
+const appVersion = '3.10.2';
 
 // ----- أسماء الإحصائيات -----
 const statNames = {
