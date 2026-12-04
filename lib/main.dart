@@ -51,7 +51,7 @@ const subBlue = Color(0xFF60A5FA);
 const lossRed = Color(0xFFB91C1C);
 
 const api = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const appVersion = '3.9.2';
+const appVersion = '3.10.0';
 
 // ----- أسماء الإحصائيات -----
 const statNames = {
@@ -4863,8 +4863,12 @@ class _MatchesScreenState extends State<MatchesScreen> {
     var firstVisibleAbove = false;
     for (final e in hdrKeys.entries) {
       final rb = e.value.currentContext?.findRenderObject() as RenderBox?;
-      if (rb == null || !rb.attached) continue;
-      final y = rb.localToGlobal(Offset.zero).dy - top;
+      if (rb == null || !rb.attached || !sc.hasClients) continue;
+      // نحسب مكان عنوان اليوم من موقعه المنطقي بالقائمة مو من آخر رسمة،
+      // لأن القائمة تخلي عنصر قديم (مثل أمس) محفوظ بمكان غلط من تبعد عنه
+      final vp = RenderAbstractViewport.maybeOf(rb);
+      if (vp == null) continue;
+      final y = vp.getOffsetToReveal(rb, 0.0).offset - sc.position.pixels;
       // آخر عنوان يوم صار فوق حافة القائمة
       if (y <= 2 && y > bestY) {
         bestY = y;
@@ -5160,12 +5164,12 @@ class _MatchesScreenState extends State<MatchesScreen> {
             InkWell(
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LeaguePage(id: l.id))),
               child: Padding(
-                padding: EdgeInsets.fromLTRB(12, 9, 12, 0),
+                padding: EdgeInsets.fromLTRB(12, 11, 12, 0),
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  leagueBadge(l.logo, 15),
-                  SizedBox(width: 6),
+                  leagueBadge(l.logo, 18),
+                  SizedBox(width: 7),
                   Flexible(
-                    child: Text(l.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: mute2)),
+                    child: Text(l.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: gray)),
                   ),
                 ]),
               ),
@@ -5224,7 +5228,7 @@ class BigMatchRow extends StatelessWidget {
         child: Column(children: [
           teamLogo(team, 34),
           SizedBox(height: 8),
-          Text(teamName(team), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 13.5)),
+          Text(teamName(team), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
         ]),
       );
 
@@ -5240,7 +5244,8 @@ class BigMatchRow extends StatelessWidget {
     } else if (g.isPost) {
       top = g.statusName == 'STATUS_POSTPONED' ? t('مؤجلة', 'Postponed') : t('انتهت', 'FT');
     } else {
-      top = store.dayLabel(dayOffset);
+      // بالقائمة الرئيسية التاريخ مكتوب بشريط اليوم، فما نكرره جوة الكارت
+      top = topPad < 10 ? '' : store.dayLabel(dayOffset);
     }
     return InkWell(
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MatchPage(game: g))),
@@ -5263,13 +5268,13 @@ class BigMatchRow extends StatelessWidget {
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 if (mine) Padding(padding: EdgeInsetsDirectional.only(end: 4), child: Icon(Icons.favorite, size: 12, color: greenL)),
                 if (fav) Padding(padding: EdgeInsetsDirectional.only(end: 4), child: Icon(Icons.star_rounded, size: 13, color: greenL)),
-                Text(top, textDirection: g.isLive ? TextDirection.ltr : null, style: TextStyle(fontSize: 12, color: topC)),
+                if (top.isNotEmpty) Text(top, textDirection: g.isLive ? TextDirection.ltr : null, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: topC)),
               ]),
-              SizedBox(height: 2),
+              SizedBox(height: top.isEmpty ? 10 : 3),
               if (g.isPre)
-                Text(hm(g.date), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, height: 1.2))
+                Text(hm(g.date), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, height: 1.2))
               else
-                ScoreText(g.hsS, g.asS, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, height: 1.2, color: g.isPost ? mute : txt)),
+                ScoreText(g.hsS, g.asS, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, height: 1.2, color: g.isPost ? mute : txt)),
             ]),
           ),
           side(g.away),
@@ -6223,6 +6228,8 @@ class _NewsScreenState extends State<NewsScreen> {
             for (final n in srcNames) pillButton(n, selected: src == n, onTap: () => setState(() => src = n)),
           ]),
         ),
+      if (!general && tab == 'tr') Expanded(child: TransfersBrowser())
+      else
       Expanded(
         child: loading
             ? Center(child: CircularProgressIndicator(color: greenL))
@@ -6245,6 +6252,15 @@ class _NewsScreenState extends State<NewsScreen> {
                       )
                     else
                       boxCard(margin: EdgeInsets.fromLTRB(12, 0, 12, 10), child: Column(children: [for (final x in transfers.take(15)) transferRow(x)])),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(12, 0, 12, 10),
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(foregroundColor: greenL, side: BorderSide(color: greenBorder), minimumSize: Size.fromHeight(42)),
+                        onPressed: () => setState(() => tab = 'tr'),
+                        icon: Icon(Icons.history, size: 18),
+                        label: Text(t('سجل الانتقالات الكامل (مبالغ، إعارات، سنوات سابقة)', 'Full transfer history (fees, loans, past years)')),
+                      ),
+                    ),
                   ],
                   if (showNews) ...[
                     sectionTitle(t('آخر الأخبار', 'Latest news')),
@@ -6403,6 +6419,693 @@ class _NewsScreenState extends State<NewsScreen> {
     );
   }
 }
+// =====================================================================
+// سجل الانتقالات: ESPN (كل الانتقالات) + ويكيبيديا (المبالغ ومدة الإعارات)
+// =====================================================================
+class TransferRec {
+  final String name, athleteId, from, fromLogo, to, toLogo, type;
+  final DateTime? date;
+  String fee; // نص المبلغ الأصلي (مثل £62.5m) إذا معروف
+  double gbp; // المبلغ بالجنيه للحسابات (0 إذا غير معروف)
+  DateTime? loanEnd;
+  bool fromWiki = false;
+  final dynamic athlete;
+  TransferRec({
+    required this.name,
+    required this.athleteId,
+    required this.from,
+    required this.fromLogo,
+    required this.to,
+    required this.toLogo,
+    required this.type,
+    required this.date,
+    this.fee = '',
+    this.gbp = 0,
+    this.athlete,
+  });
+
+  bool get isLoan => type.toLowerCase().contains('loan') || loanEnd != null;
+  bool get isFree => !isLoan && (type.toLowerCase().contains('free') || fee.toLowerCase() == 'free');
+  bool get hasFee => gbp > 0;
+}
+
+// ---- قراءة جداول ويكيبيديا ----
+const _wikiMonths = {
+  'january': 1, 'february': 2, 'march': 3, 'april': 4, 'may': 5, 'june': 6,
+  'july': 7, 'august': 8, 'september': 9, 'october': 10, 'november': 11, 'december': 12,
+};
+
+DateTime? wikiDate(String s) {
+  final m = RegExp(r'(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})').firstMatch(s);
+  if (m != null) {
+    final mo = _wikiMonths[m.group(2)!.toLowerCase()];
+    if (mo != null) return DateTime(int.parse(m.group(3)!), mo, int.parse(m.group(1)!));
+  }
+  final iso = RegExp(r'(\d{4})-(\d{2})-(\d{2})').firstMatch(s);
+  if (iso != null) return DateTime(int.parse(iso.group(1)!), int.parse(iso.group(2)!), int.parse(iso.group(3)!));
+  return null;
+}
+
+String _wikiCell(String raw) {
+  var s = raw;
+  // نشيل خصائص الخلية مثل rowspan="2" |
+  final attr = RegExp(r'^\s*(?:[a-zA-Z-]+\s*=\s*"[^"]*"\s*)+\|(?!\|)').firstMatch(s);
+  if (attr != null) s = s.substring(attr.end);
+  // {{sortname|الاسم|العائلة|...}}
+  s = s.replaceAllMapped(RegExp(r'\{\{\s*[Ss]ortname\s*\|([^|}]*)\|([^|}]*)[^}]*\}\}'), (m) => '${m[1]} ${m[2]}'.trim());
+  return wikiClean(s);
+}
+
+// يرجع صفوف الجداول كخرائط: اسم العمود → القيمة
+List<Map<String, String>> wikiTables(String raw) {
+  final out = <Map<String, String>>[];
+  final body = raw.replaceAll(RegExp(r'<ref[^>]*/>'), '').replaceAll(RegExp(r'<ref[^>]*>.*?</ref>', dotAll: true), '').replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
+  for (final tm in RegExp(r'\{\|(.*?)\n\|\}', dotAll: true).allMatches(body)) {
+    final lines = tm.group(1)!.split('\n');
+    final heads = <String>[];
+    final rows = <List<String>>[];
+    List<String>? cur;
+    for (final ln0 in lines) {
+      final ln = ln0.trim();
+      if (ln.startsWith('!')) {
+        for (final h in ln.substring(1).split('!!')) {
+          heads.add(_wikiCell(h).toLowerCase());
+        }
+      } else if (ln.startsWith('|-')) {
+        if (cur != null && cur.isNotEmpty) rows.add(cur);
+        cur = [];
+      } else if (ln.startsWith('|') && !ln.startsWith('|+')) {
+        cur ??= [];
+        cur.addAll(ln.substring(1).split('||'));
+      } else if (cur != null && cur.isNotEmpty && ln.isNotEmpty) {
+        cur[cur.length - 1] = '${cur.last} $ln';
+      }
+    }
+    if (cur != null && cur.isNotEmpty) rows.add(cur);
+    if (heads.isEmpty || !heads.any((h) => h.contains('player'))) continue;
+    // نتعامل ويا rowspan: الخلية تتكرر بالصفوف اللي بعدها
+    final carry = <int, List<dynamic>>{}; // عمود → [قيمة، كم صف باقي]
+    for (final r in rows) {
+      final full = <String>[];
+      var ci = 0;
+      var ri = 0;
+      while (full.length < heads.length && (ri < r.length || carry.containsKey(ci))) {
+        final c = carry[ci];
+        if (c != null && (c[1] as int) > 0) {
+          full.add(c[0] as String);
+          c[1] = (c[1] as int) - 1;
+          if ((c[1] as int) <= 0) carry.remove(ci);
+        } else {
+          final cell = r[ri++];
+          final span = RegExp(r'rowspan\s*=\s*"?(\d+)').firstMatch(cell.split('|').first);
+          final v = _wikiCell(cell);
+          if (span != null && cell.contains('|')) {
+            final n = int.parse(span.group(1)!);
+            if (n > 1) carry[ci] = [v, n - 1];
+          }
+          full.add(v);
+        }
+        ci++;
+      }
+      if (full.length < 3) continue;
+      final m = <String, String>{};
+      for (var i = 0; i < heads.length && i < full.length; i++) {
+        m[heads[i]] = full[i];
+      }
+      out.add(m);
+    }
+  }
+  return out;
+}
+
+double feeToGbp(String fee) {
+  final s = fee.replaceAll(',', '').toLowerCase();
+  final m = RegExp(r'([£€$])\s*(\d+(?:\.\d+)?)\s*(m|bn|k|million)?').firstMatch(s);
+  if (m == null) return 0;
+  var v = double.parse(m.group(2)!);
+  final u = m.group(3) ?? '';
+  if (u == 'm' || u == 'million') v *= 1e6;
+  if (u == 'bn') v *= 1e9;
+  if (u == 'k') v *= 1e3;
+  if (m.group(1) == '€') v *= 0.86;
+  if (m.group(1) == r'$') v *= 0.79;
+  return v;
+}
+
+String fmtGbp(double v) {
+  if (v <= 0) return '';
+  if (v >= 1e6) {
+    final m = v / 1e6;
+    final s = m >= 100 ? m.round().toString() : m.toStringAsFixed(m.truncateToDouble() == m ? 0 : 1);
+    return isEn ? '£${s}m' : '£$s ${t('مليون', 'm')}';
+  }
+  return isEn ? '£${(v / 1e3).round()}k' : '£${(v / 1e3).round()} ${t('ألف', 'k')}';
+}
+
+String feeLabel(TransferRec r) {
+  if (r.hasFee) return fmtGbp(r.gbp);
+  if (r.isLoan) return t('إعارة', 'Loan');
+  if (r.isFree) return t('مجاناً', 'Free');
+  final ty = r.type.toLowerCase();
+  if (ty.contains('return')) return t('عودة من إعارة', 'Loan return');
+  if (ty.contains('undisclosed') || ty.isEmpty) return t('مبلغ غير معلن', 'Undisclosed');
+  return r.type;
+}
+
+class TransferData {
+  static final Map<String, List<TransferRec>> _cache = {};
+  static final Map<int, List<Map<String, String>>> _wiki = {};
+
+  // صفحات ويكيبيديا للانتقالات الإنجليزية (بيها المبالغ ونهاية الإعارة)
+  static Future<List<Map<String, String>>> wikiYear(int y) async {
+    if (_wiki.containsKey(y)) return _wiki[y]!;
+    final yy = (y % 100).toString().padLeft(2, '0');
+    final yn = ((y + 1) % 100).toString().padLeft(2, '0');
+    final titles = [
+      'List of English football transfers winter ${y - 1}–$yy',
+      'List of English football transfers summer $y',
+      'List of English football transfers winter $y–$yn',
+    ];
+    final res = await Future.wait(titles.map((tl) async {
+      try {
+        return wikiTables(await wikiRaw(tl));
+      } catch (_) {
+        return <Map<String, String>>[];
+      }
+    }));
+    final all = [for (final r in res) ...r];
+    if (all.isNotEmpty) _wiki[y] = all;
+    return all;
+  }
+
+  static String key(String n) => foldAccents(n).toLowerCase().replaceAll(RegExp(r'[^a-z ]'), '').trim();
+
+  static Future<List<TransferRec>> load(String league, int year) async {
+    final ck = '$league|$year';
+    if (_cache.containsKey(ck)) return _cache[ck]!;
+    final url = '$api$league/transactions?limit=1000${year > 0 ? '&season=$year' : ''}';
+    final j = await getJson(url);
+    final list = <TransferRec>[];
+    for (final x in ((j['transactions'] as List?) ?? [])) {
+      String logoOf(dynamic tm) {
+        final ls = tm?['logos'];
+        if (ls is List && ls.isNotEmpty) return '${ls.first['href'] ?? ''}';
+        return '${tm?['logo'] ?? ''}';
+      }
+
+      final amt = num.tryParse('${x['amount'] ?? 0}') ?? 0;
+      final disp = '${x['displayAmount'] ?? ''}';
+      list.add(TransferRec(
+        name: '${x['athlete']?['displayName'] ?? x['athlete']?['fullName'] ?? ''}',
+        athleteId: '${x['athlete']?['id'] ?? ''}',
+        from: '${x['from']?['displayName'] ?? x['from']?['name'] ?? ''}',
+        fromLogo: logoOf(x['from']),
+        to: '${x['to']?['displayName'] ?? x['to']?['name'] ?? ''}',
+        toLogo: logoOf(x['to']),
+        type: '${x['type'] ?? disp}',
+        date: DateTime.tryParse('${x['date'] ?? ''}')?.toLocal(),
+        fee: amt > 0 ? disp : '',
+        gbp: amt > 0 ? feeToGbp(disp) : 0,
+        athlete: x['athlete'],
+      ));
+    }
+    // نكمل المبالغ والإعارات من ويكيبيديا
+    final y = year > 0 ? year : DateTime.now().year;
+    final rows = await wikiYear(y);
+    final idx = <String, List<Map<String, String>>>{};
+    for (final r in rows) {
+      final p = r['player'] ?? '';
+      if (p.isEmpty) continue;
+      idx.putIfAbsent(key(p), () => []).add(r);
+    }
+    for (final t0 in list) {
+      final cands = idx[key(t0.name)];
+      if (cands == null) continue;
+      Map<String, String>? best;
+      var bestD = 1 << 30;
+      for (final r in cands) {
+        final d = wikiDate(r['date'] ?? r['start date'] ?? '');
+        final diff = (d == null || t0.date == null) ? 400 : d.difference(t0.date!).inDays.abs();
+        if (diff < bestD && diff <= 60) {
+          bestD = diff;
+          best = r;
+        }
+      }
+      if (best == null) continue;
+      t0.fromWiki = true;
+      final end = best['end date'];
+      if (end != null && end.isNotEmpty) t0.loanEnd = wikiDate(end);
+      final fee = best['fee'] ?? '';
+      final g = feeToGbp(fee);
+      if (g > 0 && t0.gbp <= 0) {
+        t0.gbp = g;
+        t0.fee = fee.replaceAll(RegExp(r'\[.*?\]'), '').trim();
+      }
+    }
+    list.sort((a, b) => (b.date ?? DateTime(2000)).compareTo(a.date ?? DateTime(2000)));
+    _cache[ck] = list;
+    return list;
+  }
+}
+
+class TransfersBrowser extends StatefulWidget {
+  TransfersBrowser({super.key});
+  @override
+  State<TransfersBrowser> createState() => _TransfersBrowserState();
+}
+
+class _TransfersBrowserState extends State<TransfersBrowser> {
+  int year = 0; // 0 = الموسم الحالي
+  String league = 'eng.1';
+  String club = '';
+  String kind = 'all'; // all, fee, loan, free
+  List<TransferRec> data = [];
+  bool loading = true;
+  String? error;
+
+  static const lgs = ['eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'ksa.1', 'por.1', 'ned.1', 'tur.1'];
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    setState(() {
+      loading = true;
+      error = null;
+    });
+    try {
+      final d = await TransferData.load(league, year);
+      if (!mounted) return;
+      setState(() {
+        data = d;
+        loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        data = [];
+        loading = false;
+        error = t('ما كدرنا نجيب الانتقالات. تأكد من الإنترنت.', 'Could not load transfers. Check your connection.');
+      });
+    }
+  }
+
+  String lgName(String id) {
+    final l = leagues.where((x) => x[0] == id).toList();
+    if (l.isEmpty) return id;
+    return isEn ? l.first[2] : L(l.first[1]);
+  }
+
+  List<TransferRec> get shown => data.where((r) {
+        if (club.isNotEmpty && r.from != club && r.to != club) return false;
+        switch (kind) {
+          case 'fee':
+            return r.hasFee;
+          case 'loan':
+            return r.isLoan;
+          case 'free':
+            return r.isFree;
+        }
+        return true;
+      }).toList();
+
+  Widget pill(String label, bool on, VoidCallback onTap, {Widget? lead}) => Padding(
+        padding: EdgeInsetsDirectional.only(end: 6),
+        child: GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: Duration(milliseconds: 150),
+            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: on ? green : chip2,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (lead != null) ...[lead, SizedBox(width: 6)],
+              Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: on ? Colors.white : gray)),
+            ]),
+          ),
+        ),
+      );
+
+  void pickClub() {
+    final counts = <String, int>{};
+    final logos = <String, String>{};
+    for (final r in data) {
+      for (final e in [[r.from, r.fromLogo], [r.to, r.toLogo]]) {
+        if (e[0].isEmpty) continue;
+        counts[e[0]] = (counts[e[0]] ?? 0) + 1;
+        if (e[1].isNotEmpty) logos[e[0]] = e[1];
+      }
+    }
+    // أندية الدوري (اللي عدها شعار) أول
+    final names = counts.keys.toList()
+      ..sort((a, b) {
+        final la = logos.containsKey(a) ? 0 : 1, lb = logos.containsKey(b) ? 0 : 1;
+        return la != lb ? la - lb : counts[b]! - counts[a]!;
+      });
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * .75),
+          child: ListView(shrinkWrap: true, padding: EdgeInsets.symmetric(vertical: 10), children: [
+            Padding(padding: EdgeInsets.fromLTRB(18, 4, 18, 8), child: Text(t('اختار النادي', 'Pick a club'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+            ListTile(
+              leading: Icon(Icons.all_inclusive, color: greenL),
+              title: Text(t('كل الأندية', 'All clubs')),
+              trailing: club.isEmpty ? Icon(Icons.check, color: greenL) : null,
+              onTap: () {
+                Navigator.pop(ctx);
+                setState(() => club = '');
+              },
+            ),
+            for (final n in names)
+              ListTile(
+                leading: logo(logos[n], 28, fallback: n.substring(0, 1)),
+                title: Text(n),
+                subtitle: Text(t('${counts[n]} انتقال', '${counts[n]} moves'), style: TextStyle(fontSize: 11.5, color: mute)),
+                trailing: club == n ? Icon(Icons.check, color: greenL) : null,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  setState(() => club = n);
+                },
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Color feeColor(TransferRec r) {
+    if (r.hasFee) return greenL;
+    if (r.isLoan) return Color(0xFF60A5FA);
+    if (r.isFree) return Color(0xFFFBBF24);
+    return mute;
+  }
+
+  String dmy(DateTime? d) => d == null ? '' : '${d.day}/${d.month}/${d.year}';
+
+  String loanSpan(TransferRec r) {
+    if (r.loanEnd == null || r.date == null) return '';
+    final months = ((r.loanEnd!.difference(r.date!).inDays) / 30.4).round();
+    return t('حتى ${dmy(r.loanEnd)} · $months شهر', 'Until ${dmy(r.loanEnd)} · $months mo');
+  }
+
+  Widget teamCell(String name, String lg, {bool end = false}) => Row(mainAxisSize: MainAxisSize.min, children: [
+        logo(lg, 18, fallback: name.isEmpty ? '' : name.substring(0, 1)),
+        SizedBox(width: 5),
+        Flexible(child: Text(name.isEmpty ? t('بدون نادي', 'No club') : name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: end ? txt : mute))),
+      ]);
+
+  Widget row(TransferRec r) {
+    final c = feeColor(r);
+    final ls = loanSpan(r);
+    return InkWell(
+      onTap: () => details(r),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: divider))),
+        child: Row(children: [
+          playerPhoto(r.athlete, 42),
+          SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              SizedBox(height: 4),
+              Row(children: [
+                Flexible(child: teamCell(r.from, r.fromLogo)),
+                Padding(padding: EdgeInsets.symmetric(horizontal: 5), child: Icon(isEn ? Icons.arrow_forward : Icons.arrow_back, size: 13, color: greenL)),
+                Flexible(child: teamCell(r.to, r.toLogo, end: true)),
+              ]),
+              if (ls.isNotEmpty) Padding(padding: EdgeInsets.only(top: 3), child: Text(ls, style: TextStyle(fontSize: 11, color: Color(0xFF60A5FA)))),
+            ]),
+          ),
+          SizedBox(width: 8),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(color: c.withValues(alpha: .14), borderRadius: BorderRadius.circular(10)),
+              child: Text(feeLabel(r), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: c)),
+            ),
+            SizedBox(height: 4),
+            Text(dmy(r.date), style: TextStyle(fontSize: 11, color: mute)),
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  void details(TransferRec r) {
+    Widget line(IconData i, String l, String v, {Color? vc}) => v.isEmpty
+        ? SizedBox.shrink()
+        : Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Row(children: [
+              Icon(i, size: 18, color: greenL),
+              SizedBox(width: 10),
+              Text(l, style: TextStyle(fontSize: 13, color: mute)),
+              Spacer(),
+              Flexible(child: Text(v, textAlign: TextAlign.end, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: vc ?? txt))),
+            ]),
+          );
+    Widget side(String n, String lg, String cap) => Expanded(
+          child: Column(children: [
+            logo(lg, 54, fallback: n.isEmpty ? '' : n.substring(0, 1)),
+            SizedBox(height: 6),
+            Text(n.isEmpty ? t('بدون نادي', 'No club') : n, textAlign: TextAlign.center, maxLines: 2, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            Text(cap, style: TextStyle(fontSize: 11, color: mute)),
+          ]),
+        );
+    final months = (r.loanEnd != null && r.date != null) ? ((r.loanEnd!.difference(r.date!).inDays) / 30.4).round() : 0;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(18, 10, 18, 20 + MediaQuery.of(ctx).viewPadding.bottom),
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Center(child: Container(width: 40, height: 4, margin: EdgeInsets.only(bottom: 14), decoration: BoxDecoration(color: divider, borderRadius: BorderRadius.circular(2)))),
+            InkWell(
+              onTap: r.athleteId.isEmpty || r.athleteId == 'null'
+                  ? null
+                  : () {
+                      Navigator.pop(ctx);
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerPage(id: r.athleteId, name: r.name)));
+                    },
+              child: Column(children: [
+                playerPhoto(r.athlete, 76),
+                SizedBox(height: 8),
+                Text(r.name, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                if (r.athleteId.isNotEmpty && r.athleteId != 'null')
+                  Text(t('اضغط لصفحة اللاعب', 'Tap for player page'), style: TextStyle(fontSize: 11, color: greenL)),
+              ]),
+            ),
+            SizedBox(height: 16),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              side(r.from, r.fromLogo, t('من', 'From')),
+              Padding(padding: EdgeInsets.only(top: 18), child: Icon(isEn ? Icons.arrow_forward : Icons.arrow_back, color: greenL, size: 26)),
+              side(r.to, r.toLogo, t('إلى', 'To')),
+            ]),
+            SizedBox(height: 14),
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              decoration: BoxDecoration(color: chip, borderRadius: BorderRadius.circular(14)),
+              child: Column(children: [
+                line(Icons.event, t('تاريخ الانتقال', 'Date'), r.date == null ? '' : fullDate(r.date!.toIso8601String())),
+                line(Icons.swap_horiz, t('نوع الصفقة', 'Deal type'), r.isLoan ? t('إعارة', 'Loan') : r.isFree ? t('انتقال حر', 'Free transfer') : t('انتقال نهائي', 'Permanent')),
+                line(Icons.payments_outlined, t('المبلغ', 'Fee'), r.hasFee ? fmtGbp(r.gbp) : feeLabel(r), vc: feeColor(r)),
+                if (r.hasFee && r.fee.isNotEmpty && !r.fee.startsWith('£')) line(Icons.receipt_long, t('المبلغ المعلن', 'Reported fee'), r.fee),
+                if (r.loanEnd != null) line(Icons.timelapse, t('مدة الإعارة', 'Loan length'), t('$months شهر', '$months months')),
+                if (r.loanEnd != null) line(Icons.event_available, t('تنتهي الإعارة', 'Loan ends'), fullDate(r.loanEnd!.toIso8601String())),
+                line(Icons.info_outline, t('المصدر', 'Source'), r.fromWiki ? 'ESPN + Wikipedia' : 'ESPN'),
+              ]),
+            ),
+            if (!r.hasFee && !r.isLoan && !r.isFree)
+              Padding(
+                padding: EdgeInsets.only(top: 10),
+                child: Text(t('المبلغ ما معلن رسمياً من الناديين.', 'The fee was not officially disclosed.'), style: TextStyle(fontSize: 11.5, color: mute)),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget summary(List<TransferRec> list) {
+    if (club.isNotEmpty) {
+      final ins = list.where((r) => r.to == club).toList();
+      final outs = list.where((r) => r.from == club).toList();
+      final spent = ins.fold<double>(0, (a, r) => a + r.gbp);
+      final sold = outs.fold<double>(0, (a, r) => a + r.gbp);
+      final net = sold - spent;
+      Widget tile(String l, String v, {Color? c}) => Expanded(
+            child: Column(children: [
+              Text(v.isEmpty ? '—' : v, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: c ?? txt)),
+              SizedBox(height: 2),
+              Text(l, style: TextStyle(fontSize: 11, color: mute)),
+            ]),
+          );
+      return boxCard(
+        margin: EdgeInsets.fromLTRB(12, 4, 12, 10),
+        padding: EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+        child: Column(children: [
+          Row(children: [
+            tile(t('داخلين', 'In'), '${ins.length}', c: greenL),
+            tile(t('طالعين', 'Out'), '${outs.length}', c: lossRed),
+            tile(t('صرف', 'Spent'), fmtGbp(spent)),
+            tile(t('باع', 'Sold'), fmtGbp(sold)),
+          ]),
+          if (spent > 0 || sold > 0) ...[
+            SizedBox(height: 10),
+            Text('${t('الصافي', 'Net')}: ${net >= 0 ? '+' : '−'}${fmtGbp(net.abs()).isEmpty ? '£0' : fmtGbp(net.abs())}',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: net >= 0 ? greenL : lossRed)),
+          ],
+        ]),
+      );
+    }
+    final top = list.where((r) => r.hasFee).toList()..sort((a, b) => b.gbp.compareTo(a.gbp));
+    if (top.isEmpty || kind != 'all') return SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      sectionTitle(t('أغلى الصفقات', 'Biggest deals')),
+      SizedBox(
+        height: 132,
+        child: ListView(scrollDirection: Axis.horizontal, padding: EdgeInsets.symmetric(horizontal: 12), children: [
+          for (final r in top.take(10))
+            GestureDetector(
+              onTap: () => details(r),
+              child: Container(
+                width: 132,
+                margin: EdgeInsetsDirectional.only(end: 8),
+                padding: EdgeInsets.all(10),
+                decoration: BoxDecoration(color: matchCard, borderRadius: BorderRadius.circular(14), border: Border.all(color: matchLine)),
+                child: Column(children: [
+                  playerPhoto(r.athlete, 40),
+                  SizedBox(height: 6),
+                  Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                  SizedBox(height: 3),
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    logo(r.fromLogo, 15),
+                    Icon(isEn ? Icons.arrow_forward : Icons.arrow_back, size: 11, color: mute),
+                    logo(r.toLogo, 15),
+                  ]),
+                  SizedBox(height: 4),
+                  Text(fmtGbp(r.gbp), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: greenL)),
+                ]),
+              ),
+            ),
+        ]),
+      ),
+      SizedBox(height: 6),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final nowY = DateTime.now().year;
+    final list = shown;
+    // نقسم حسب الشهر
+    final items = <Widget>[];
+    String? lastM;
+    for (final r in list) {
+      final m = r.date == null ? '' : '${isEn ? enMonths[r.date!.month - 1] : L(arMonths[r.date!.month - 1])} ${r.date!.year}';
+      if (m != lastM) {
+        items.add(Padding(
+          padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
+          child: Text(m, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: greenL)),
+        ));
+        lastM = m;
+      }
+      items.add(row(r));
+    }
+    return Column(children: [
+      // الموسم
+      SizedBox(
+        height: 46,
+        child: ListView(scrollDirection: Axis.horizontal, padding: EdgeInsets.fromLTRB(12, 8, 12, 4), children: [
+          for (final y in [0, nowY - 1, nowY - 2, nowY - 3, nowY - 4])
+            pill(y == 0 ? t('هذي السنة', 'This year') : '$y', year == y, () {
+              if (year == y) return;
+              setState(() {
+                year = y;
+                club = '';
+              });
+              load();
+            }),
+        ]),
+      ),
+      // الدوري
+      SizedBox(
+        height: 44,
+        child: ListView(scrollDirection: Axis.horizontal, padding: EdgeInsets.fromLTRB(12, 4, 12, 4), children: [
+          for (final l in lgs)
+            pill(lgName(l), league == l, () {
+              if (league == l) return;
+              setState(() {
+                league = l;
+                club = '';
+              });
+              load();
+            }, lead: leagueBadge(store.leagueLogos[l], 16)),
+        ]),
+      ),
+      // النوع والنادي
+      SizedBox(
+        height: 44,
+        child: ListView(scrollDirection: Axis.horizontal, padding: EdgeInsets.fromLTRB(12, 4, 12, 4), children: [
+          pill(club.isEmpty ? t('كل الأندية ▾', 'All clubs ▾') : '$club ▾', club.isNotEmpty, pickClub, lead: Icon(Icons.shield_outlined, size: 15, color: club.isNotEmpty ? Colors.white : gray)),
+          for (final k in [
+            ['all', t('الكل', 'All')],
+            ['fee', t('بمبلغ', 'With fee')],
+            ['loan', t('إعارات', 'Loans')],
+            ['free', t('مجاني', 'Free')],
+          ])
+            pill(k[1], kind == k[0], () => setState(() => kind = k[0])),
+        ]),
+      ),
+      Expanded(
+        child: loading
+            ? Center(child: CircularProgressIndicator(color: greenL))
+            : RefreshIndicator(
+                color: greenL,
+                onRefresh: () async {
+                  TransferData._cache.remove('$league|$year');
+                  await load();
+                },
+                child: ListView(padding: EdgeInsets.only(bottom: 20, top: 4), children: [
+                  if (error != null) emptyMsg(error!),
+                  if (error == null) summary(list),
+                  if (error == null && list.isEmpty) emptyMsg(t('ماكو انتقالات بهذا الاختيار.', 'No transfers for this selection.')),
+                  if (list.isNotEmpty)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
+                      child: Text(t('${list.length} انتقال', '${list.length} transfers'), style: TextStyle(fontSize: 12, color: mute)),
+                    ),
+                  ...items,
+                  if (list.isNotEmpty)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(20, 14, 20, 0),
+                      child: Text(
+                          t('المبالغ ومدة الإعارات من ويكيبيديا للصفقات اللي بيها نادي إنجليزي. باقي الصفقات المبلغ ما معلن أو ما متوفر.',
+                              'Fees and loan lengths come from Wikipedia for deals involving English clubs; others may be undisclosed.'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 11, color: faint, height: 1.6)),
+                    ),
+                ]),
+              ),
+      ),
+    ]);
+  }
+}
+
 // =====================================================================
 // صور اللاعبين
 // =====================================================================
