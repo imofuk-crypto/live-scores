@@ -48,7 +48,7 @@ const subBlue = Color(0xFF60A5FA);
 const lossRed = Color(0xFFB91C1C);
 
 const api = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const appVersion = '3.5.1';
+const appVersion = '3.6.1';
 
 // ----- أسماء الإحصائيات -----
 const statNames = {
@@ -180,6 +180,56 @@ final kuPats = <List<dynamic>>[
 ];
 
 const kuMap = <String, String>{
+  'أدواتي': 'ئامرازەکانم',
+  'المحفظة': 'جزدان',
+  'إدارة الراتب والمصاريف': 'بەڕێوەبردنی مووچە و خەرجی',
+  'طعام': 'خواردن',
+  'مواصلات': 'گواستنەوە',
+  'فواتير': 'پسوولە',
+  'إيجار': 'کرێ',
+  'تسوق': 'بازاڕکردن',
+  'صحة': 'تەندروستی',
+  'تعليم': 'خوێندن',
+  'ترفيه': 'کات بەسەربردن',
+  'عائلة': 'خێزان',
+  'أخرى': 'تر',
+  'راتب': 'مووچە',
+  'مكافأة': 'پاداشت',
+  'دخل إضافي': 'داهاتی زیادە',
+  'د.ع': 'د.ع',
+  'إضافة': 'زیادکردن',
+  'سجل الأشهر': 'تۆماری مانگەکان',
+  'إعدادات المحفظة': 'ڕێکخستنی جزدان',
+  'ارجع للشهر الحالي': 'بگەڕێوە بۆ مانگی ئێستا',
+  'المتبقي': 'ماوە',
+  'ضيف راتبك حتى يبين شكد صرفت منه': 'داهاتەکەت زیاد بکە بۆ ئەوەی ببینیت چەندت خەرج کردووە',
+  'صرفت': 'خەرجت کرد',
+  'من الميزانية': 'لە بودجە',
+  'من الدخل': 'لە داهات',
+  'الدخل': 'داهات',
+  'المصاريف': 'خەرجییەکان',
+  'حدد راتبك الشهري حتى ينضاف تلقائياً كل شهر': 'مووچەی مانگانەت دیاری بکە بۆ ئەوەی خۆکارانە هەموو مانگێک زیاد بکرێت',
+  'وين راحت فلوسك': 'پارەکەت بۆ کوێ چوو',
+  'العمليات': 'مامەڵەکان',
+  'ماكو عمليات بهذا الشهر. اضغط "إضافة" حتى تنزّل دخل أو مصروف.': 'لەم مانگەدا هیچ مامەڵەیەک نییە. کرتە لە "زیادکردن" بکە بۆ تۆمارکردنی داهات یان خەرجی.',
+  'حذف العملية؟': 'مامەڵەکە بسڕدرێتەوە؟',
+  'إلغاء': 'هەڵوەشاندنەوە',
+  'حذف': 'سڕینەوە',
+  'مصروف': 'خەرجی',
+  'دخل': 'داهات',
+  'الفئة': 'پۆل',
+  'ملاحظة (اختياري)': 'تێبینی (ئارەزوومەندانە)',
+  'اكتب مبلغ صحيح': 'بڕێکی دروست بنووسە',
+  'حفظ': 'پاشەکەوتکردن',
+  'صرف': 'خەرجی',
+  'الراتب الشهري': 'مووچەی مانگانە',
+  'أضف الراتب تلقائياً بأول كل شهر': 'مووچە خۆکارانە لە سەرەتای هەر مانگێک زیاد بکە',
+  'حد المصاريف الشهري (اختياري)': 'سنووری خەرجی مانگانە (ئارەزوومەندانە)',
+  'العملة': 'دراو',
+  'دينار عراقي': 'دیناری عێراقی',
+  'دولار': 'دۆلار',
+  'انحفظت الإعدادات ✓': 'ڕێکخستنەکان پاشەکەوت کران ✓',
+  'بيانات المحفظة تنحفظ على هذا الموبايل فقط وما تنرسل لأي مكان.': 'داتای جزدان تەنها لەسەر ئەم مۆبایلە پاشەکەوت دەکرێت و بۆ هیچ شوێنێک نانێردرێت.',
   'أجزاء أخرى من الجسم': 'بەشەکانی تری جەستە',
   'أضف موسم': 'وەرز زیاد بکە',
   'ابحث بكلمة أو رقم القانون (عربي أو English)': 'بە وشە یان ژمارەی یاسا بگەڕێ (عەرەبی یان English)',
@@ -2247,6 +2297,10 @@ class _SettingsPageState extends StoreState<SettingsPage> {
                     sub: t('الأخبار الإنجليزية تنترجم تلقائياً', 'English news is translated automatically')),
                 settingsItem(Icons.newspaper, t('إعدادات الأخبار', 'News settings'), '${s.newsLeagues.length} ${t('بطولات', 'leagues')}', () => open(NewsSettingsPage()), last: true),
               ]),
+              settingsLabel(t('أدواتي', 'My tools')),
+              settingsGroup([
+                settingsItem(Icons.account_balance_wallet_outlined, t('المحفظة', 'Wallet'), t('إدارة الراتب والمصاريف', 'Salary & expenses'), () => open(WalletPage()), last: true),
+              ]),
               settingsLabel(t('كرة القدم', 'Football')),
               settingsGroup([
                 settingsItem(Icons.menu_book_outlined, t('قانون كرة القدم (فيفا)', 'Laws of the Game (FIFA)'), lawsEdition, () => open(LawsPage()), last: true),
@@ -3208,6 +3262,668 @@ class _LawsPageState extends State<LawsPage> {
             ),
           ),
         ]),
+      ),
+    );
+  }
+}
+
+// =====================================================================
+// المحفظة: إدارة مالية شخصية (تنحفظ على الموبايل فقط)
+// =====================================================================
+const walletCats = <List<dynamic>>[
+  // [المفتاح، عربي، إنجليزي، أيقونة، لون]
+  ['food', 'طعام', 'Food', Icons.restaurant, 0xFFF59E0B],
+  ['transport', 'مواصلات', 'Transport', Icons.directions_car, 0xFF3B82F6],
+  ['bills', 'فواتير', 'Bills', Icons.receipt_long, 0xFF8B5CF6],
+  ['rent', 'إيجار', 'Rent', Icons.home_outlined, 0xFFEC4899],
+  ['shopping', 'تسوق', 'Shopping', Icons.shopping_bag_outlined, 0xFF14B8A6],
+  ['health', 'صحة', 'Health', Icons.medical_services_outlined, 0xFFEF4444],
+  ['education', 'تعليم', 'Education', Icons.school_outlined, 0xFF6366F1],
+  ['fun', 'ترفيه', 'Entertainment', Icons.sports_esports_outlined, 0xFF22C55E],
+  ['family', 'عائلة', 'Family', Icons.family_restroom, 0xFFF97316],
+  ['other', 'أخرى', 'Other', Icons.more_horiz, 0xFF94A3B8],
+];
+const walletInCats = <List<dynamic>>[
+  ['salary', 'راتب', 'Salary', Icons.work_outline, 0xFF22C55E],
+  ['bonus', 'مكافأة', 'Bonus', Icons.card_giftcard, 0xFF10B981],
+  ['extra', 'دخل إضافي', 'Extra income', Icons.trending_up, 0xFF06B6D4],
+  ['otherIn', 'أخرى', 'Other', Icons.more_horiz, 0xFF94A3B8],
+];
+
+List<dynamic> walletCat(String k) => [...walletCats, ...walletInCats].firstWhere((c) => c[0] == k, orElse: () => walletCats.last);
+String walletCatName(String k) {
+  final c = walletCat(k);
+  return t(c[1] as String, c[2] as String);
+}
+
+class Wallet extends ChangeNotifier {
+  String currency = 'IQD'; // IQD أو USD
+  double salary = 0; // الراتب الشهري الثابت
+  bool autoSalary = true; // ينضاف تلقائياً كل شهر
+  double budget = 0; // حد المصاريف الشهري (اختياري)
+  List<Map<String, dynamic>> tx = []; // {id, type: in/out, amount, cat, note, date}
+  Set<String> salaryMonths = {};
+  bool loaded = false;
+
+  static String monthKey(DateTime d) => '${d.year}-${two(d.month)}';
+
+  Future<void> load() async {
+    if (loaded) return;
+    try {
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString('wallet');
+      if (raw != null) {
+        final j = jsonDecode(raw) as Map;
+        currency = '${j['currency'] ?? 'IQD'}';
+        salary = (j['salary'] as num?)?.toDouble() ?? 0;
+        autoSalary = j['autoSalary'] != false;
+        budget = (j['budget'] as num?)?.toDouble() ?? 0;
+        tx = [for (final x in (j['tx'] as List? ?? [])) Map<String, dynamic>.from(x as Map)];
+        salaryMonths = {for (final x in (j['salaryMonths'] as List? ?? [])) '$x'};
+      }
+    } catch (_) {}
+    loaded = true;
+    notifyListeners();
+  }
+
+  Future<void> save() async {
+    notifyListeners();
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString(
+          'wallet', jsonEncode({'currency': currency, 'salary': salary, 'autoSalary': autoSalary, 'budget': budget, 'tx': tx, 'salaryMonths': salaryMonths.toList()}));
+    } catch (_) {}
+  }
+
+  void add(String type, double amount, String cat, String note, DateTime date) {
+    tx.add({'id': '${DateTime.now().microsecondsSinceEpoch}', 'type': type, 'amount': amount, 'cat': cat, 'note': note, 'date': date.toIso8601String()});
+    if (type == 'in' && cat == 'salary') salaryMonths.add(monthKey(date));
+    save();
+  }
+
+  void update(String id, String type, double amount, String cat, String note, DateTime date) {
+    final i = tx.indexWhere((x) => x['id'] == id);
+    if (i < 0) return;
+    tx[i] = {'id': id, 'type': type, 'amount': amount, 'cat': cat, 'note': note, 'date': date.toIso8601String()};
+    save();
+  }
+
+  void remove(String id) {
+    tx.removeWhere((x) => x['id'] == id);
+    save();
+  }
+
+  List<Map<String, dynamic>> ofMonth(String k) =>
+      tx.where((x) => '${x['date']}'.startsWith(k)).toList()..sort((a, b) => '${b['date']}'.compareTo('${a['date']}'));
+
+  double sum(String k, String type) => ofMonth(k).where((x) => x['type'] == type).fold(0.0, (a, x) => a + (x['amount'] as num).toDouble());
+
+  List<String> months() {
+    final s = {for (final x in tx) '${x['date']}'.substring(0, 7)};
+    s.add(monthKey(DateTime.now()));
+    return s.toList()..sort((a, b) => b.compareTo(a));
+  }
+}
+
+final wallet = Wallet();
+
+String money(num v, {bool sign = false}) {
+  final neg = v < 0;
+  final c = wallet.currency;
+  final abs = v.abs();
+  final digits = c == 'USD' ? 2 : 0;
+  var s = abs.toStringAsFixed(digits);
+  final parts = s.split('.');
+  final whole = parts[0].replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => ',');
+  s = parts.length > 1 && parts[1] != '00' ? '$whole.${parts[1]}' : whole;
+  final cur = c == 'USD' ? r'$' : t('د.ع', 'IQD');
+  final out = c == 'USD' ? '$cur$s' : '$s $cur';
+  return '${neg ? '-' : (sign ? '+' : '')}$out';
+}
+
+String monthTitle(String k) {
+  final y = int.parse(k.substring(0, 4)), m = int.parse(k.substring(5, 7));
+  return '${isEn ? enMonths[m - 1] : L(arMonths[m - 1])} $y';
+}
+
+class WalletPage extends StatefulWidget {
+  WalletPage({super.key});
+  @override
+  State<WalletPage> createState() => _WalletPageState();
+}
+
+class _WalletPageState extends State<WalletPage> {
+  String month = Wallet.monthKey(DateTime.now());
+
+  @override
+  void initState() {
+    super.initState();
+    wallet.addListener(_r);
+    wallet.load();
+  }
+
+  @override
+  void dispose() {
+    wallet.removeListener(_r);
+    super.dispose();
+  }
+
+  void _r() {
+    if (mounted) setState(() {});
+  }
+
+  void shiftMonth(int d) {
+    final y = int.parse(month.substring(0, 4)), m = int.parse(month.substring(5, 7));
+    setState(() => month = Wallet.monthKey(DateTime(y, m + d, 1)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inc = wallet.sum(month, 'in'), out = wallet.sum(month, 'out');
+    final left = inc - out;
+    final list = wallet.ofMonth(month);
+    final isNow = month == Wallet.monthKey(DateTime.now());
+    // المصاريف حسب الفئة
+    final byCat = <String, double>{};
+    for (final x in list.where((x) => x['type'] == 'out')) {
+      byCat[x['cat']] = (byCat[x['cat']] ?? 0) + (x['amount'] as num).toDouble();
+    }
+    final cats = byCat.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final limit = wallet.budget > 0 ? wallet.budget : inc;
+    final pct = limit <= 0 ? 0.0 : (out / limit).clamp(0.0, 1.0).toDouble();
+    // تجميع العمليات حسب اليوم
+    final days = <String, List<Map<String, dynamic>>>{};
+    for (final x in list) {
+      days.putIfAbsent('${x['date']}'.substring(0, 10), () => []).add(x);
+    }
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: green,
+        foregroundColor: Colors.white,
+        onPressed: () => openEditor(context),
+        icon: Icon(Icons.add),
+        label: Text(t('إضافة', 'Add'), style: TextStyle(fontWeight: FontWeight.w600)),
+      ),
+      body: SafeArea(
+        child: Column(children: [
+          Row(children: [
+            IconButton(onPressed: () => Navigator.pop(context), icon: Icon(isEn ? Icons.arrow_back : Icons.arrow_forward)),
+            Expanded(child: Text(t('المحفظة', 'Wallet'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600))),
+            IconButton(tooltip: t('سجل الأشهر', 'Monthly history'), onPressed: () => openHistory(context), icon: Icon(Icons.calendar_month_outlined)),
+            IconButton(tooltip: t('إعدادات المحفظة', 'Wallet settings'), onPressed: () => openSettings(context), icon: Icon(Icons.tune)),
+          ]),
+          // اختيار الشهر
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            child: Row(children: [
+              IconButton(onPressed: () => shiftMonth(-1), icon: Icon(isEn ? Icons.chevron_left : Icons.chevron_right)),
+              Expanded(
+                child: Column(children: [
+                  Text(monthTitle(month), textAlign: TextAlign.center, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  if (!isNow)
+                    GestureDetector(
+                      onTap: () => setState(() => month = Wallet.monthKey(DateTime.now())),
+                      child: Text(t('ارجع للشهر الحالي', 'Back to this month'), style: TextStyle(fontSize: 11, color: greenL)),
+                    ),
+                ]),
+              ),
+              IconButton(onPressed: isNow ? null : () => shiftMonth(1), icon: Icon(isEn ? Icons.chevron_right : Icons.chevron_left)),
+            ]),
+          ),
+          Expanded(
+            child: ListView(padding: EdgeInsets.fromLTRB(12, 4, 12, 96), children: [
+              // بطاقة الرصيد
+              Container(
+                padding: EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: [Color(0xFF15803D), Color(0xFF0F5132)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 10, offset: Offset(0, 4))],
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Icon(Icons.account_balance_wallet_outlined, color: Colors.white70, size: 18),
+                    SizedBox(width: 6),
+                    Text(t('المتبقي', 'Remaining'), style: TextStyle(color: Colors.white70, fontSize: 13)),
+                  ]),
+                  SizedBox(height: 6),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(money(left),
+                        textDirection: TextDirection.ltr, style: TextStyle(color: left < 0 ? Color(0xFFFFB4B4) : Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
+                  ),
+                  if (limit > 0) ...[
+                  SizedBox(height: 14),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      value: pct,
+                      minHeight: 8,
+                      backgroundColor: Colors.white24,
+                      color: pct >= 1 ? Color(0xFFEF4444) : pct > .8 ? Color(0xFFF59E0B) : Colors.white,
+                    ),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    '${t('صرفت', 'Spent')} ${(out / limit * 100).round()}% ${wallet.budget > 0 ? t('من الميزانية', 'of budget') : t('من الدخل', 'of income')}',
+                    style: TextStyle(color: Colors.white70, fontSize: 11.5),
+                  ),
+                  ],
+                  SizedBox(height: 14),
+                  Row(children: [
+                    Expanded(child: summaryBox(Icons.south_west, t('الدخل', 'Income'), money(inc), Color(0xFF86EFAC))),
+                    SizedBox(width: 10),
+                    Expanded(child: summaryBox(Icons.north_east, t('المصاريف', 'Expenses'), money(out), Color(0xFFFCA5A5))),
+                  ]),
+                ]),
+              ),
+              // المصاريف حسب الفئة
+              if (cats.isNotEmpty) ...[
+                SizedBox(height: 16),
+                Text(t('وين راحت فلوسك', 'Where your money went'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                SizedBox(height: 8),
+                boxCard(
+                  padding: EdgeInsets.fromLTRB(14, 10, 14, 10),
+                  child: Column(children: [
+                    // شريط ملون واحد لكل الفئات
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: SizedBox(
+                        height: 12,
+                        child: Row(children: [
+                          for (final c in cats) Expanded(flex: math.max(1, (c.value / out * 1000).round()), child: Container(color: Color(walletCat(c.key)[4] as int))),
+                        ]),
+                      ),
+                    ),
+                    SizedBox(height: 8),
+                    for (final c in cats)
+                      Padding(
+                        padding: EdgeInsets.symmetric(vertical: 6),
+                        child: Row(children: [
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(color: Color(walletCat(c.key)[4] as int).withValues(alpha: .18), shape: BoxShape.circle),
+                            child: Icon(walletCat(c.key)[3] as IconData, size: 17, color: Color(walletCat(c.key)[4] as int)),
+                          ),
+                          SizedBox(width: 10),
+                          Expanded(child: Text(walletCatName(c.key), style: TextStyle(fontSize: 13.5))),
+                          Text('${(c.value / out * 100).round()}%', style: TextStyle(fontSize: 12, color: mute)),
+                          SizedBox(width: 10),
+                          Text(money(c.value), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                        ]),
+                      ),
+                  ]),
+                ),
+              ],
+              // العمليات
+              SizedBox(height: 16),
+              Text(t('العمليات', 'Transactions'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              SizedBox(height: 8),
+              if (list.isEmpty)
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: 30),
+                  child: Column(children: [
+                    Icon(Icons.receipt_long_outlined, size: 44, color: mute),
+                    SizedBox(height: 8),
+                    Text(t('ماكو عمليات بهذا الشهر. اضغط "إضافة" حتى تنزّل دخل أو مصروف.', 'No transactions this month. Tap "Add" to record income or an expense.'),
+                        textAlign: TextAlign.center, style: TextStyle(color: mute, fontSize: 13)),
+                  ]),
+                ),
+              for (final d in days.keys) ...[
+                Padding(
+                  padding: EdgeInsets.fromLTRB(4, 6, 4, 6),
+                  child: Text(() {
+                    final dt = DateTime.parse(d);
+                    return '${wd(dt)} ${dt.day} ${isEn ? enMonths[dt.month - 1] : L(arMonths[dt.month - 1])}';
+                  }(), style: TextStyle(fontSize: 12, color: mute)),
+                ),
+                boxCard(
+                  margin: EdgeInsets.only(bottom: 8),
+                  child: Column(children: [for (final x in days[d]!) txRow(x)]),
+                ),
+              ],
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget summaryBox(IconData i, String label, String value, Color c) => Container(
+        padding: EdgeInsets.all(10),
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: .12), borderRadius: BorderRadius.circular(14)),
+        child: Row(children: [
+          Container(width: 28, height: 28, decoration: BoxDecoration(color: c.withValues(alpha: .25), shape: BoxShape.circle), child: Icon(i, size: 16, color: c)),
+          SizedBox(width: 8),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, style: TextStyle(color: Colors.white70, fontSize: 11)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(value, textDirection: TextDirection.ltr, style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
+              ),
+            ]),
+          ),
+        ]),
+      );
+
+  Widget txRow(Map<String, dynamic> x) {
+    final c = walletCat('${x['cat']}');
+    final isIn = x['type'] == 'in';
+    final note = '${x['note'] ?? ''}';
+    return Dismissible(
+      key: ValueKey(x['id']),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: AlignmentDirectional.centerEnd,
+        padding: EdgeInsets.symmetric(horizontal: 20),
+        color: Color(0xFFEF4444),
+        child: Icon(Icons.delete_outline, color: Colors.white),
+      ),
+      confirmDismiss: (_) async =>
+          await showDialog<bool>(
+            context: context,
+            builder: (_) => AlertDialog(
+              backgroundColor: card,
+              title: Text(t('حذف العملية؟', 'Delete transaction?')),
+              content: Text('${walletCatName('${x['cat']}')} · ${money(x['amount'] as num)}'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t('إلغاء', 'Cancel'), style: TextStyle(color: mute))),
+                TextButton(onPressed: () => Navigator.pop(context, true), child: Text(t('حذف', 'Delete'), style: TextStyle(color: Color(0xFFEF4444)))),
+              ],
+            ),
+          ) ==
+          true,
+      onDismissed: (_) => wallet.remove('${x['id']}'),
+      child: InkWell(
+        onTap: () => openEditor(context, edit: x),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(color: Color(c[4] as int).withValues(alpha: .18), shape: BoxShape.circle),
+              child: Icon(c[3] as IconData, size: 19, color: Color(c[4] as int)),
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(walletCatName('${x['cat']}'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                if (note.isNotEmpty) Text(note, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: mute)),
+              ]),
+            ),
+            Text(money((x['amount'] as num) * (isIn ? 1 : -1), sign: true),
+                textDirection: TextDirection.ltr, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: isIn ? greenL : Color(0xFFF87171))),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  // إضافة أو تعديل عملية
+  void openEditor(BuildContext context, {Map<String, dynamic>? edit}) {
+    var type = '${edit?['type'] ?? 'out'}';
+    var cat = '${edit?['cat'] ?? 'food'}';
+    var date = edit == null ? DateTime.now() : DateTime.parse('${edit['date']}');
+    if (edit == null && month != Wallet.monthKey(DateTime.now())) {
+      final y = int.parse(month.substring(0, 4)), m = int.parse(month.substring(5, 7));
+      date = DateTime(y, m, 1);
+    }
+    final amt = TextEditingController(text: edit == null ? '' : ((edit['amount'] as num) % 1 == 0 ? '${(edit['amount'] as num).toInt()}' : '${edit['amount']}'));
+    final note = TextEditingController(text: '${edit?['note'] ?? ''}');
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => Directionality(
+        textDirection: isEn ? TextDirection.ltr : TextDirection.rtl,
+        child: StatefulBuilder(builder: (ctx, ss) {
+          final cs = type == 'in' ? walletInCats : walletCats;
+          if (!cs.any((c) => c[0] == cat)) cat = cs.first[0] as String;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(16, 14, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+            child: SingleChildScrollView(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: divider, borderRadius: BorderRadius.circular(2)))),
+                SizedBox(height: 14),
+                // نوع العملية
+                Container(
+                  padding: EdgeInsets.all(3),
+                  decoration: BoxDecoration(color: chip2, borderRadius: BorderRadius.circular(20)),
+                  child: Row(children: [
+                    for (final k in [
+                      ['out', t('مصروف', 'Expense'), Color(0xFFEF4444)],
+                      ['in', t('دخل', 'Income'), green],
+                    ])
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => ss(() => type = k[0] as String),
+                          child: AnimatedContainer(
+                            duration: Duration(milliseconds: 160),
+                            height: 36,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(color: type == k[0] ? k[2] as Color : Colors.transparent, borderRadius: BorderRadius.circular(17)),
+                            child: Text(k[1] as String, style: TextStyle(fontWeight: FontWeight.w600, color: type == k[0] ? Colors.white : mute)),
+                          ),
+                        ),
+                      ),
+                  ]),
+                ),
+                SizedBox(height: 14),
+                TextField(
+                  controller: amt,
+                  autofocus: edit == null,
+                  keyboardType: TextInputType.numberWithOptions(decimal: true),
+                  textAlign: TextAlign.center,
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
+                  decoration: InputDecoration(
+                    hintText: '0',
+                    suffixText: wallet.currency == 'USD' ? r'$' : t('د.ع', 'IQD'),
+                    border: InputBorder.none,
+                  ),
+                ),
+                Divider(color: divider),
+                SizedBox(height: 6),
+                Text(t('الفئة', 'Category'), style: TextStyle(fontSize: 12, color: mute)),
+                SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final c in cs)
+                    GestureDetector(
+                      onTap: () => ss(() => cat = c[0] as String),
+                      child: Container(
+                        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: cat == c[0] ? Color(c[4] as int).withValues(alpha: .22) : chip2,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: cat == c[0] ? Color(c[4] as int) : Colors.transparent),
+                        ),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(c[3] as IconData, size: 16, color: Color(c[4] as int)),
+                          SizedBox(width: 5),
+                          Text(t(c[1] as String, c[2] as String), style: TextStyle(fontSize: 12.5)),
+                        ]),
+                      ),
+                    ),
+                ]),
+                SizedBox(height: 12),
+                TextField(
+                  controller: note,
+                  decoration: InputDecoration(
+                    hintText: t('ملاحظة (اختياري)', 'Note (optional)'),
+                    prefixIcon: Icon(Icons.edit_note, color: mute),
+                    filled: true,
+                    fillColor: chip2,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                  ),
+                ),
+                SizedBox(height: 10),
+                InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () async {
+                    final d = await showDatePicker(context: ctx, initialDate: date, firstDate: DateTime(2015), lastDate: DateTime.now().add(Duration(days: 365)));
+                    if (d != null) ss(() => date = d);
+                  },
+                  child: Container(
+                    padding: EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: chip2, borderRadius: BorderRadius.circular(14)),
+                    child: Row(children: [
+                      Icon(Icons.event, color: mute),
+                      SizedBox(width: 10),
+                      Text('${date.day} ${isEn ? enMonths[date.month - 1] : L(arMonths[date.month - 1])} ${date.year}'),
+                    ]),
+                  ),
+                ),
+                SizedBox(height: 16),
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white, minimumSize: Size.fromHeight(50)),
+                  onPressed: () {
+                    final v = double.tryParse(amt.text.replaceAll(',', '').replaceAll('٫', '.').trim().replaceAllMapped(RegExp('[٠-٩]'), (m) => '${'٠١٢٣٤٥٦٧٨٩'.indexOf(m[0]!)}'));
+                    if (v == null || v <= 0) {
+                      toast(t('اكتب مبلغ صحيح', 'Enter a valid amount'));
+                      return;
+                    }
+                    if (edit == null) {
+                      wallet.add(type, v, cat, note.text.trim(), date);
+                    } else {
+                      wallet.update('${edit['id']}', type, v, cat, note.text.trim(), date);
+                    }
+                    Navigator.pop(ctx);
+                  },
+                  child: Text(edit == null ? t('حفظ', 'Save') : t('حفظ التعديل', 'Save changes'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                ),
+              ]),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  // سجل الأشهر
+  void openHistory(BuildContext context) {
+    final ms = wallet.months();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: card,
+      isScrollControlled: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => Directionality(
+        textDirection: isEn ? TextDirection.ltr : TextDirection.rtl,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * .75),
+          child: ListView(shrinkWrap: true, padding: EdgeInsets.all(16), children: [
+            Text(t('سجل الأشهر', 'Monthly history'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+            SizedBox(height: 10),
+            for (final k in ms)
+              () {
+                final i = wallet.sum(k, 'in'), o = wallet.sum(k, 'out');
+                return InkWell(
+                  onTap: () {
+                    setState(() => month = k);
+                    Navigator.pop(ctx);
+                  },
+                  child: Container(
+                    padding: EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                    decoration: BoxDecoration(border: Border(bottom: BorderSide(color: divider))),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(monthTitle(k), style: TextStyle(fontSize: 14.5, fontWeight: k == month ? FontWeight.w700 : FontWeight.w500)),
+                          SizedBox(height: 2),
+                          Text('${t('دخل', 'In')} ${money(i)} · ${t('صرف', 'Out')} ${money(o)}', style: TextStyle(fontSize: 11.5, color: mute)),
+                        ]),
+                      ),
+                      Text(money(i - o), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: i - o < 0 ? Color(0xFFF87171) : greenL)),
+                    ]),
+                  ),
+                );
+              }(),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  // إعدادات المحفظة: الراتب، العملة، الميزانية
+  void openSettings(BuildContext context) {
+    final bud = TextEditingController(text: wallet.budget > 0 ? (wallet.budget % 1 == 0 ? '${wallet.budget.toInt()}' : '${wallet.budget}') : '');
+    var cur = wallet.currency;
+    double? num_(String s) => double.tryParse(s.replaceAll(',', '').trim().replaceAllMapped(RegExp('[٠-٩]'), (m) => '${'٠١٢٣٤٥٦٧٨٩'.indexOf(m[0]!)}'));
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => Directionality(
+        textDirection: isEn ? TextDirection.ltr : TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (ctx, ss) => Padding(
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+            child: SingleChildScrollView(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(t('إعدادات المحفظة', 'Wallet settings'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                SizedBox(height: 14),
+                SizedBox(height: 6),
+                Text(t('حد المصاريف الشهري (اختياري)', 'Monthly spending limit (optional)'), style: TextStyle(fontSize: 12, color: mute)),
+                SizedBox(height: 6),
+                TextField(
+                  controller: bud,
+                  keyboardType: TextInputType.numberWithOptions(decimal: true),
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(
+                    hintText: '0',
+                    prefixIcon: Icon(Icons.savings_outlined, color: mute),
+                    filled: true,
+                    fillColor: chip2,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                  ),
+                ),
+                SizedBox(height: 14),
+                Text(t('العملة', 'Currency'), style: TextStyle(fontSize: 12, color: mute)),
+                SizedBox(height: 6),
+                Row(children: [
+                  for (final c in [
+                    ['IQD', t('دينار عراقي', 'Iraqi dinar')],
+                    ['USD', t('دولار', 'US dollar')],
+                  ])
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => ss(() => cur = c[0]),
+                        child: Container(
+                          margin: EdgeInsets.symmetric(horizontal: 4),
+                          height: 42,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(color: cur == c[0] ? green : chip2, borderRadius: BorderRadius.circular(14)),
+                          child: Text(c[1], style: TextStyle(fontWeight: FontWeight.w600, color: cur == c[0] ? Colors.white : txt)),
+                        ),
+                      ),
+                    ),
+                ]),
+                SizedBox(height: 18),
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white, minimumSize: Size.fromHeight(50)),
+                  onPressed: () {
+                    wallet.budget = num_(bud.text) ?? 0;
+                    wallet.currency = cur;
+                    wallet.save();
+                    Navigator.pop(ctx);
+                    toast(t('انحفظت الإعدادات ✓', 'Settings saved ✓'));
+                  },
+                  child: Text(t('حفظ', 'Save'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                ),
+                SizedBox(height: 10),
+                Text(t('بيانات المحفظة تنحفظ على هذا الموبايل فقط وما تنرسل لأي مكان.', 'Wallet data is stored on this phone only and never sent anywhere.'),
+                    textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: mute)),
+              ]),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -4769,6 +5485,145 @@ String photoUrl(dynamic athlete) {
   return id.isEmpty || id == 'null' ? '' : 'https://a.espncdn.com/i/headshots/soccer/players/full/$id.png';
 }
 
+// =====================================================================
+// صور اللاعبين البديلة: إذا ESPN ما عنده صورة ندور بـ TheSportsDB وبعدين ويكيبيديا
+// =====================================================================
+class PhotoResolver {
+  static final Map<String, String> _cache = {}; // id → رابط، أو none:يوم
+  static final Map<String, Future<String>> _inflight = {};
+  static bool _loaded = false;
+  static int _running = 0;
+  static final List<Completer<void>> _queue = [];
+  static Timer? _saveT;
+
+  static int get _today => DateTime.now().millisecondsSinceEpoch ~/ 86400000;
+
+  static Future<void> _load() async {
+    if (_loaded) return;
+    _loaded = true;
+    try {
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString('photoCache');
+      if (raw != null) _cache.addAll(Map<String, String>.from(jsonDecode(raw) as Map));
+    } catch (_) {}
+  }
+
+  static void _save() {
+    _saveT?.cancel();
+    _saveT = Timer(Duration(seconds: 3), () async {
+      try {
+        final p = await SharedPreferences.getInstance();
+        // نخلي آخر 1500 بس حتى ما يكبر
+        final e = _cache.entries.toList();
+        final keep = e.length > 1500 ? Map.fromEntries(e.sublist(e.length - 1500)) : _cache;
+        await p.setString('photoCache', jsonEncode(keep));
+      } catch (_) {}
+    });
+  }
+
+  // يرجع رابط فوري إذا محفوظ
+  static String? cached(String id) {
+    final v = _cache[id];
+    if (v == null) return null;
+    if (v.startsWith('none:')) {
+      final d = int.tryParse(v.substring(5)) ?? 0;
+      return _today - d > 7 ? null : ''; // نعيد المحاولة بعد أسبوع
+    }
+    return v;
+  }
+
+  static Future<String> resolve(String id, String name) {
+    if (id.isEmpty || name.isEmpty) return Future.value('');
+    return _inflight[id] ??= () async {
+      await _load();
+      final c = cached(id);
+      if (c != null) return c;
+      // ما نشغّل أكثر من 3 طلبات سوه
+      if (_running >= 3) {
+        final w = Completer<void>();
+        _queue.add(w);
+        await w.future;
+      }
+      _running++;
+      var url = '';
+      try {
+        url = await _fromTsdb(name);
+        if (url.isEmpty) url = await _fromWiki(name);
+      } catch (_) {}
+      _running--;
+      if (_queue.isNotEmpty) _queue.removeAt(0).complete();
+      _cache[id] = url.isEmpty ? 'none:$_today' : url;
+      _save();
+      _inflight.remove(id);
+      return url;
+    }();
+  }
+
+  static Future<String> _fromTsdb(String name) async {
+    for (final n in {name, foldAccents(name)}) {
+      try {
+        final r = await getJson('$tsdb/searchplayers.php?p=${Uri.encodeComponent(n.replaceAll(' ', '_'))}');
+        final ps = ((r['player'] as List?) ?? []).where((p) => '${p['strSport']}' == 'Soccer').toList();
+        if (ps.isEmpty) continue;
+        final want = foldAccents(name).toLowerCase();
+        final p = ps.firstWhere((x) => foldAccents('${x['strPlayer']}').toLowerCase() == want, orElse: () => ps.length == 1 ? ps.first : null);
+        if (p == null) continue;
+        for (final k in ['strCutout', 'strRender', 'strThumb']) {
+          final u = '${p[k] ?? ''}';
+          if (u.startsWith('http')) return u;
+        }
+      } catch (_) {}
+    }
+    return '';
+  }
+
+  static Future<String> _fromWiki(String name) async {
+    for (final title in ['$name (footballer)', name]) {
+      try {
+        final r = await getJson('https://en.wikipedia.org/api/rest_v1/page/summary/${Uri.encodeComponent(title.replaceAll(' ', '_'))}');
+        if ('${r['type']}' == 'disambiguation') continue;
+        final d = '${r['description'] ?? ''} ${r['extract'] ?? ''}'.toLowerCase();
+        if (!d.contains('footballer') && !d.contains('soccer') && !d.contains('football player')) continue;
+        final u = '${r['thumbnail']?['source'] ?? ''}';
+        if (u.startsWith('http')) return u;
+      } catch (_) {}
+    }
+    return '';
+  }
+}
+
+// صورة بديلة تندور لما ESPN ما عنده صورة
+class AltPhoto extends StatefulWidget {
+  final String id, name;
+  final double size;
+  final Widget fallback;
+  AltPhoto({super.key, required this.id, required this.name, required this.size, required this.fallback});
+  @override
+  State<AltPhoto> createState() => _AltPhotoState();
+}
+
+class _AltPhotoState extends State<AltPhoto> {
+  String? url;
+
+  @override
+  void initState() {
+    super.initState();
+    url = PhotoResolver.cached(widget.id);
+    if (url == null) {
+      PhotoResolver.resolve(widget.id, widget.name).then((u) {
+        if (mounted) setState(() => url = u);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final u = url;
+    if (u == null || u.isEmpty) return widget.fallback;
+    return Image.network(u, width: widget.size, height: widget.size, fit: BoxFit.cover, alignment: Alignment.topCenter, errorBuilder: (_, __, ___) => widget.fallback);
+  }
+}
+
 Widget playerPhoto(dynamic athlete, double size, {String jersey = '', bool light = false, bool numberFallback = true}) {
   final fb = Container(
     width: size,
@@ -4780,13 +5635,19 @@ Widget playerPhoto(dynamic athlete, double size, {String jersey = '', bool light
         : Icon(Icons.person, size: size * .62, color: light ? Color(0xFF9AA39E) : mute),
   );
   final u = photoUrl(athlete);
-  if (u.isEmpty) return fb;
+  final id = athlete is Map ? '${athlete['id'] ?? ''}' : '';
+  final name = athlete is Map ? '${athlete['displayName'] ?? athlete['fullName'] ?? ''}' : '';
+  // إذا ESPN ما عنده صورة ندور بمصادر ثانية
+  final alt = (id.isEmpty || id == 'null' || name.isEmpty || name == 'null')
+      ? fb
+      : ClipOval(child: Container(width: size, height: size, color: light ? Color(0xFFDDE3DF) : chip2, child: AltPhoto(id: id, name: name, size: size, fallback: fb)));
+  if (u.isEmpty) return alt;
   return ClipOval(
     child: Container(
       width: size,
       height: size,
       color: light ? Color(0xFFDDE3DF) : chip2,
-      child: Image.network(u, width: size, height: size, fit: BoxFit.cover, alignment: Alignment.topCenter, errorBuilder: (_, __, ___) => fb),
+      child: Image.network(u, width: size, height: size, fit: BoxFit.cover, alignment: Alignment.topCenter, errorBuilder: (_, __, ___) => alt),
     ),
   );
 }
@@ -6529,7 +7390,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 Container(
                   padding: EdgeInsets.all(3),
                   decoration: BoxDecoration(color: Colors.white.withValues(alpha: .9), shape: BoxShape.circle),
-                  child: playerPhoto({'id': widget.id, 'headshot': a?['headshot'] ?? widget.matchEntry?['athlete']?['headshot']}, 100, jersey: jersey, light: true),
+                  child: playerPhoto({'id': widget.id, 'displayName': widget.name, 'headshot': a?['headshot'] ?? widget.matchEntry?['athlete']?['headshot']}, 100, jersey: jersey, light: true),
                 ),
                 if (jersey.isNotEmpty)
                   PositionedDirectional(
