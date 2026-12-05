@@ -53,7 +53,7 @@ const subBlue = Color(0xFF60A5FA);
 const lossRed = Color(0xFFB91C1C);
 
 const api = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const appVersion = '3.11.1';
+const appVersion = '3.12.0';
 
 // ----- أسماء الإحصائيات -----
 const statNames = {
@@ -1194,8 +1194,14 @@ String lastName(String n) {
 // =====================================================================
 // الشبكة: بالتطبيق طلب مباشر، وبالموقع إذا المصدر يمنع المتصفح (CORS) نمر عبر وسيط
 // =====================================================================
-final _webBlocked = <String>{};
-const _webProxies = ['https://corsproxy.io/?url=', 'https://api.allorigins.win/raw?url='];
+// مصادر نعرف إنها تمنع المتصفح، فنروح للوسيط مباشرة بدون محاولة
+final _webBlocked = <String>{'news.google.com', 'feeds.bbci.co.uk', 'www.skysports.com', 'www.theguardian.com', 'www.skynewsarabia.com'};
+// أول شي الوسيط الخاص بموقعنا على Cloudflare (أسرع)، وبعدين الوسطاء العامين
+List<String> get _webProxies => [
+      if (Uri.base.host.endsWith('.pages.dev') || Uri.base.host == 'hadafscores.pages.dev') '${Uri.base.origin}/proxy?url=',
+      'https://corsproxy.io/?url=',
+      'https://api.allorigins.win/raw?url=',
+    ];
 
 Future<http.Response> netGet(String url, {Map<String, String>? headers, Duration timeout = const Duration(seconds: 20)}) async {
   if (!kIsWeb) return http.get(Uri.parse(url), headers: headers).timeout(timeout);
@@ -6012,6 +6018,12 @@ const newsSources = <List<String>>[
   ['bbcar', 'بي بي سي عربي', 'ar', 'https://feeds.bbci.co.uk/arabic/sports/rss.xml'],
   // beIN ما عنده RSS شغال، فنجيب عناوينه عن طريق Google News
   ['bein', 'beIN SPORTS', 'ar', 'https://news.google.com/rss/search?q=site:beinsports.com/ar-mena&hl=ar&gl=SA&ceid=SA:ar'],
+  // مواقع عربية موثوقة: نجيب عناوينها عن طريق Google News لأن أغلبها ما عنده RSS شغال
+  ['kooora', 'كووورة', 'ar', 'https://news.google.com/rss/search?q=site:kooora.com&hl=ar&gl=SA&ceid=SA:ar'],
+  ['jazeera', 'الجزيرة رياضة', 'ar', 'https://news.google.com/rss/search?q=site:aljazeera.net/sport&hl=ar&gl=SA&ceid=SA:ar'],
+  ['arabiya', 'العربية رياضة', 'ar', 'https://news.google.com/rss/search?q=site:alarabiya.net/sport&hl=ar&gl=SA&ceid=SA:ar'],
+  ['filgoal', 'في الجول', 'ar', 'https://news.google.com/rss/search?q=site:filgoal.com&hl=ar&gl=EG&ceid=EG:ar'],
+  ['yallakora', 'يلا كورة', 'ar', 'https://news.google.com/rss/search?q=site:yallakora.com&hl=ar&gl=EG&ceid=EG:ar'],
 ];
 
 // مصادر الأخبار العامة (مو رياضية)
@@ -6066,8 +6078,11 @@ Future<List<NewsItem>> fetchRss(List<String> src) async {
     if (title.isEmpty) continue;
     var desc = _tag(it, 'description');
     var source = src[1];
-    if (src[0] == 'bein') {
-      title = title.replaceAll(RegExp(r'\s*[-–|]\s*beIN SPORTS.*$', caseSensitive: false), '').trim();
+    if (src[3].contains('news.google.com/rss/search')) {
+      // عناوين Google News تنتهي باسم الموقع، نشيله
+      final so = _tag(it, 'source');
+      title = title.replaceAll(RegExp(r'\s+[-–|]\s+' + RegExp.escape(so.isEmpty ? src[1] : so) + r'\s*$', caseSensitive: false), '').trim();
+      if (src[0] == 'bein') title = title.replaceAll(RegExp(r'\s*[-–|]\s*beIN SPORTS.*$', caseSensitive: false), '').trim();
       desc = '';
     } else if (src[0] == 'gnews') {
       // عناوين Google News تنتهي باسم المصدر
@@ -6490,7 +6505,7 @@ class TransferRec {
     this.athlete,
   });
 
-  bool get isLoan => type.toLowerCase().contains('loan') || loanEnd != null;
+  bool get isLoan => (type.toLowerCase().contains('loan') && !type.toLowerCase().contains('return')) || loanEnd != null;
   bool get isFree => !isLoan && (type.toLowerCase().contains('free') || fee.toLowerCase() == 'free');
   bool get hasFee => gbp > 0;
 }
@@ -6519,7 +6534,12 @@ String _wikiCell(String raw) {
   if (attr != null) s = s.substring(attr.end);
   // {{sortname|الاسم|العائلة|...}}
   s = s.replaceAllMapped(RegExp(r'\{\{\s*[Ss]ortname\s*\|([^|}]*)\|([^|}]*)[^}]*\}\}'), (m) => '${m[1]} ${m[2]}'.trim());
-  return wikiClean(s);
+  // {{dts|format=dmy|2026|2|12}} → 12 February 2026
+  s = s.replaceAllMapped(RegExp(r'\{\{\s*dts\s*\|(?:[a-z]+=[^|}]*\|)*(\d{4})\|(\d{1,2})\|(\d{1,2})[^}]*\}\}', caseSensitive: false),
+      (m) => '${m[3]} ${_wikiMonths.keys.elementAt(int.parse(m[2]!) - 1)} ${m[1]}');
+  // {{Sort|مفتاح|المعروض}} → المعروض
+  s = s.replaceAll(RegExp(r'\{\{\s*[Ss]ort\s*\|[^|{}]*\|'), '');
+  return wikiClean(s).replaceAll('}}', '').replaceAll('{{', '').trim();
 }
 
 // يرجع صفوف الجداول كخرائط: اسم العمود → القيمة
@@ -6548,7 +6568,7 @@ List<Map<String, String>> wikiTables(String raw) {
       }
     }
     if (cur != null && cur.isNotEmpty) rows.add(cur);
-    if (heads.isEmpty || !heads.any((h) => h.contains('player'))) continue;
+    if (heads.isEmpty || !heads.any((h) => h.contains('player') || h == 'name')) continue;
     // نتعامل ويا rowspan: الخلية تتكرر بالصفوف اللي بعدها
     final carry = <int, List<dynamic>>{}; // عمود → [قيمة، كم صف باقي]
     for (final r in rows) {
@@ -6585,7 +6605,8 @@ List<Map<String, String>> wikiTables(String raw) {
 }
 
 double feeToGbp(String fee) {
-  final s = fee.replaceAll(',', '').toLowerCase();
+  // €16,4M تعني 16.4 مليون
+  final s = fee.replaceAllMapped(RegExp(r'(\d),(\d{1,2})(?=\s*[mM])'), (m) => '${m[1]}.${m[2]}').replaceAll(',', '').toLowerCase();
   final m = RegExp(r'([£€$])\s*(\d+(?:\.\d+)?)\s*(m|bn|k|million)?').firstMatch(s);
   if (m == null) return 0;
   var v = double.parse(m.group(2)!);
@@ -6616,6 +6637,217 @@ String feeLabel(TransferRec r) {
   if (ty.contains('return')) return t('عودة من إعارة', 'Loan return');
   if (ty.contains('undisclosed') || ty.isEmpty) return t('مبلغ غير معلن', 'Undisclosed');
   return r.type;
+}
+
+// ---- انتقالات من ويكيبيديا (لما ESPN ما عنده بيانات، مثل 2026) ----
+const wikiLeagueNames = {
+  'eng.1': 'English',
+  'esp.1': 'Spanish',
+  'ita.1': 'Italian',
+  'ger.1': 'German',
+  'fra.1': 'French',
+  'ned.1': 'Dutch',
+  'tur.1': 'Turkish',
+  'por.1': 'Portuguese',
+  'ksa.1': 'Saudi Arabian',
+};
+
+// يقسم معاملات القالب على | بدون ما يقسم داخل [[ ]] أو {{ }}
+List<String> _tplArgs(String s) {
+  final out = <String>[];
+  var depth = 0, last = 0;
+  for (var i = 0; i < s.length; i++) {
+    final two = i + 1 < s.length ? s.substring(i, i + 2) : '';
+    if (two == '{{' || two == '[[') {
+      depth++;
+      i++;
+    } else if ((two == '}}' || two == ']]') && depth > 0) {
+      depth--;
+      i++;
+    } else if (s[i] == '|' && depth == 0) {
+      out.add(s.substring(last, i));
+      last = i + 1;
+    }
+  }
+  out.add(s.substring(last));
+  return out;
+}
+
+// قوائم الأندية بصيغة {{fs player|...|other=from [[نادي]]}} تحت ===النادي=== و In / Out
+List<Map<String, String>> wikiFsPlayers(String raw) {
+  final out = <Map<String, String>>[];
+  final body = raw.replaceAll(RegExp(r'<ref[^>]*/>'), '').replaceAll(RegExp(r'<ref[^>]*>.*?</ref>', dotAll: true), '').replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
+  var club = '', dir = '';
+  final re = RegExp(r"===\s*([^=\n]+?)\s*===|'''\s*(In|Out)\s*:?\s*'''|\{\{\s*[Ff]s player\s*\|");
+  for (final m in re.allMatches(body)) {
+    if (m.group(1) != null) {
+      club = wikiClean(m.group(1)!);
+      dir = '';
+      continue;
+    }
+    if (m.group(2) != null) {
+      dir = m.group(2)!.toLowerCase();
+      continue;
+    }
+    if (club.isEmpty || dir.isEmpty) continue;
+    // نلكى نهاية القالب
+    var depth = 1, i = m.end;
+    while (i < body.length - 1 && depth > 0) {
+      final two = body.substring(i, i + 2);
+      if (two == '{{') {
+        depth++;
+        i += 2;
+      } else if (two == '}}') {
+        depth--;
+        i += 2;
+      } else {
+        i++;
+      }
+    }
+    final inner = body.substring(m.end, depth == 0 ? i - 2 : i);
+    final args = <String, String>{};
+    for (final a in _tplArgs(inner)) {
+      final eq = a.indexOf('=');
+      if (eq > 0) args[a.substring(0, eq).trim().toLowerCase()] = a.substring(eq + 1).trim();
+    }
+    final name = wikiClean(args['name'] ?? '');
+    if (name.isEmpty) continue;
+    final other = wikiClean(args['other'] ?? '').replaceAll('}}', '').replaceAll('{{', '').trim();
+    final lo = other.toLowerCase();
+    var type = '';
+    if (lo.contains('loan return')) {
+      type = 'Loan return';
+    } else if (lo.contains('on loan') || lo.contains('loaned')) {
+      type = 'Loan';
+    } else if (lo.contains('free agent') || lo.contains('released') || lo.contains('retired') || lo.contains('contract terminated')) {
+      type = 'Free';
+    }
+    final cm = RegExp(r'\b(?:from|to|at)\s+(.+?)(?:,|\(|$)', caseSensitive: false).firstMatch(other);
+    final other2 = (cm?.group(1) ?? '').trim();
+    out.add({
+      'player': name,
+      'from': dir == 'in' ? other2 : club,
+      'to': dir == 'in' ? club : other2,
+      'kind': type,
+    });
+  }
+  return out;
+}
+
+String _teamKey(String n) => foldAccents(n)
+    .toLowerCase()
+    .replaceAll(RegExp(r'\b(fc|afc|cf|sc|ac|as|ss|ssc|us|rc|rcd|cd|ud|sd|ca|club|calcio|1\d{3}|football|de|f\.c\.|a\.f\.c\.)\b'), ' ')
+    .replaceAll(RegExp(r'[^a-z ]'), ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
+class _TeamIdx {
+  final Map<String, String> logo = {}; // مفتاح → شعار
+  final Map<String, String> name = {}; // مفتاح → الاسم المعروض
+  String? find(String n) {
+    final k = _teamKey(n);
+    if (k.isEmpty) return null;
+    if (logo.containsKey(k)) return k;
+    for (final e in logo.keys) {
+      if (e.length >= 4 && k.length >= 4 && (e.contains(k) || k.contains(e))) return e;
+    }
+    // مثل "Man United" و "Manchester United"
+    final kw = k.split(' ');
+    for (final e in logo.keys) {
+      final ew = e.split(' ');
+      if (kw.length > 1 && ew.length == kw.length && kw.last == ew.last && ew.first.startsWith(kw.first)) return e;
+    }
+    return null;
+  }
+}
+
+Future<_TeamIdx> _leagueTeams(String league) async {
+  final idx = _TeamIdx();
+  try {
+    final j = await getJson('$api$league/teams');
+    final teams = (((j['sports'] as List?)?.first['leagues'] as List?)?.first['teams'] as List?) ?? [];
+    for (final x in teams) {
+      final t0 = x['team'] ?? x;
+      final ls = t0['logos'];
+      final lg = ls is List && ls.isNotEmpty ? '${ls.first['href'] ?? ''}' : '';
+      for (final n in [t0['displayName'], t0['shortDisplayName'], t0['name'], t0['location'], t0['nickname']]) {
+        if (n == null) continue;
+        final k = _teamKey('$n');
+        if (k.isEmpty) continue;
+        idx.logo[k] = lg;
+        idx.name[k] = '${t0['displayName'] ?? n}';
+      }
+    }
+  } catch (_) {}
+  return idx;
+}
+
+Future<List<TransferRec>> wikiLeagueTransfers(String league, int y) async {
+  final nm = wikiLeagueNames[league];
+  if (nm == null) return [];
+  final yy = (y % 100).toString().padLeft(2, '0');
+  final titles = ['List of $nm football transfers winter ${y - 1}–$yy', 'List of $nm football transfers summer $y'];
+  final raws = await Future.wait(titles.map((tl) async {
+    try {
+      return await wikiRaw(tl);
+    } catch (_) {
+      return '';
+    }
+  }));
+  final teams = await _leagueTeams(league);
+  final out = <TransferRec>[];
+  final seen = <String>{};
+  void add(String player, String from, String to, String fee, String kind, DateTime? date, DateTime? end) {
+    player = player.replaceAll(RegExp(r'\s*\(.*?\)'), '').trim();
+    if (player.isEmpty) return;
+    final fk = teams.find(from), tk = teams.find(to);
+    // نخلي بس الانتقالات اللي بيها نادي من نفس الدوري
+    if (teams.logo.isNotEmpty && fk == null && tk == null) return;
+    final key = '${TransferData.key(player)}|${fk ?? _teamKey(from)}|${tk ?? _teamKey(to)}';
+    if (!seen.add(key)) return;
+    final f = fee.replaceAll(RegExp(r'\[.*?\]'), '').trim();
+    final lf = f.toLowerCase();
+    var type = kind;
+    if (type.isEmpty) {
+      if (lf.contains('loan') || end != null) {
+        type = 'Loan';
+      } else if (lf.startsWith('free')) {
+        type = 'Free';
+      } else {
+        type = 'Undisclosed';
+      }
+    }
+    final g = feeToGbp(f);
+    final r = TransferRec(
+      name: player,
+      athleteId: '',
+      from: fk != null ? teams.name[fk]! : from,
+      fromLogo: fk != null ? teams.logo[fk]! : '',
+      to: tk != null ? teams.name[tk]! : to,
+      toLogo: tk != null ? teams.logo[tk]! : '',
+      type: type,
+      date: date,
+      fee: g > 0 ? f : '',
+      gbp: g,
+    );
+    r.loanEnd = end;
+    r.fromWiki = true;
+    out.add(r);
+  }
+
+  for (final raw in raws) {
+    if (raw.isEmpty) continue;
+    for (final r in wikiTables(raw)) {
+      final p = r['player'] ?? r['name'] ?? '';
+      final end = r['end date'];
+      add(p, r['moving from'] ?? r['from'] ?? '', r['moving to'] ?? r['to'] ?? '', r['fee'] ?? '', '', wikiDate(r['date'] ?? r['start date'] ?? ''),
+          end == null || end.isEmpty ? null : wikiDate(end));
+    }
+    for (final r in wikiFsPlayers(raw)) {
+      add(r['player']!, r['from']!, r['to']!, '', r['kind']!, null, null);
+    }
+  }
+  return out;
 }
 
 class TransferData {
@@ -6680,7 +6912,7 @@ class TransferData {
     final rows = await wikiYear(y);
     final idx = <String, List<Map<String, String>>>{};
     for (final r in rows) {
-      final p = r['player'] ?? '';
+      final p = r['player'] ?? r['name'] ?? '';
       if (p.isEmpty) continue;
       idx.putIfAbsent(key(p), () => []).add(r);
     }
@@ -6708,6 +6940,8 @@ class TransferData {
         t0.fee = fee.replaceAll(RegExp(r'\[.*?\]'), '').trim();
       }
     }
+    // ESPN ما عنده انتقالات (مثل 2026)، فناخذها من ويكيبيديا
+    if (list.isEmpty) list.addAll(await wikiLeagueTransfers(league, y));
     list.sort((a, b) => (b.date ?? DateTime(2000)).compareTo(a.date ?? DateTime(2000)));
     _cache[ck] = list;
     return list;
@@ -7062,7 +7296,7 @@ class _TransfersBrowserState extends State<TransfersBrowser> {
     final items = <Widget>[];
     String? lastM;
     for (final r in list) {
-      final m = r.date == null ? '' : '${isEn ? enMonths[r.date!.month - 1] : L(arMonths[r.date!.month - 1])} ${r.date!.year}';
+      final m = r.date == null ? t('نافذة الانتقالات (بدون تاريخ محدد)', 'Transfer window (no exact date)') : '${isEn ? enMonths[r.date!.month - 1] : L(arMonths[r.date!.month - 1])} ${r.date!.year}';
       if (m != lastM) {
         items.add(Padding(
           padding: EdgeInsets.fromLTRB(16, 14, 16, 6),

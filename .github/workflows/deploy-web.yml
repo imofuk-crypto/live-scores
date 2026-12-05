@@ -64,6 +64,7 @@ jobs:
       - name: Publish build to web-build branch (Cloudflare Pages)
         run: |
           rm -rf /tmp/site && cp -r build/web /tmp/site
+          mkdir -p /tmp/site/functions && cp web_functions/*.js /tmp/site/functions/
           cd /tmp/site
           git init -q -b web-build
           git config user.name "github-actions"
