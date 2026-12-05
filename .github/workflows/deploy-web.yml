@@ -72,12 +72,26 @@ jobs:
           git commit -q -m "site ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" web-build
 
-      # نسخة لـ GitHub Pages (تبقى شغالة)
-      - run: flutter build web --release --base-href /live-scores/
+      # الرابط القديم على GitHub Pages صار يحول للموقع الجديد على Cloudflare
+      - name: Old GitHub Pages link redirects to Cloudflare
+        run: |
+          mkdir -p /tmp/redirect
+          cat > /tmp/redirect/index.html <<'HTML'
+          <!DOCTYPE html>
+          <html lang="ar" dir="rtl"><head><meta charset="utf-8">
+          <title>هدف انتقل</title>
+          <meta http-equiv="refresh" content="0; url=https://hadafscores.pages.dev/">
+          <link rel="canonical" href="https://hadafscores.pages.dev/">
+          <script>location.replace('https://hadafscores.pages.dev/'+location.hash)</script>
+          </head><body style="background:#060807;color:#ddd;font-family:sans-serif;text-align:center;padding-top:20vh">
+          هدف انتقل إلى <a style="color:#3DD17A" href="https://hadafscores.pages.dev/">hadafscores.pages.dev</a>
+          </body></html>
+          HTML
+          cp /tmp/redirect/index.html /tmp/redirect/404.html
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: build/web
+          path: /tmp/redirect
 
   deploy:
     needs: build
