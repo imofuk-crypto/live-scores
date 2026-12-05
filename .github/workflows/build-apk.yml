@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -90,7 +93,53 @@ jobs:
         continue-on-error: true
         run: dart run flutter_launcher_icons
 
+      # توقيع ثابت: بدونه كل نسخة تنبني بتوقيع مختلف وأندرويد يرفض التحديث فوق القديمة
+      - name: Release signing (fixed key from secrets)
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then echo "No signing secrets yet, using debug signing"; exit 0; fi
+          echo "$KEYSTORE_B64" | base64 -d > android/app/hadaf.jks
+          python3 - <<'PY'
+          import os
+          p='android/app/build.gradle.kts'
+          if os.path.exists(p):
+              s=open(p).read()
+              cfg=('signingConfigs {\n        create("hadaf") {\n            storeFile = file("hadaf.jks")\n'
+                   '            storePassword = System.getenv("KEYSTORE_PASSWORD")\n            keyAlias = "hadaf"\n'
+                   '            keyPassword = System.getenv("KEYSTORE_PASSWORD")\n        }\n    }\n\n    buildTypes {')
+              s=s.replace('buildTypes {',cfg,1).replace('signingConfig = signingConfigs.getByName("debug")','signingConfig = signingConfigs.getByName("hadaf")')
+          else:
+              p='android/app/build.gradle'
+              s=open(p).read()
+              cfg=("signingConfigs {\n        hadaf {\n            storeFile file('hadaf.jks')\n            storePassword System.getenv('KEYSTORE_PASSWORD')\n"
+                   "            keyAlias 'hadaf'\n            keyPassword System.getenv('KEYSTORE_PASSWORD')\n        }\n    }\n\n    buildTypes {")
+              s=s.replace('buildTypes {',cfg,1).replace('signingConfig signingConfigs.debug','signingConfig signingConfigs.hadaf')
+          open(p,'w').write(s)
+          print('signing configured')
+          PY
+
       - run: flutter build apk --release
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+
+      - name: Version and release notes
+        id: ver
+        run: |
+          V=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          echo "v=$V" >> $GITHUB_OUTPUT
+          cp build/app/outputs/flutter-apk/app-release.apk "hadaf-$V.apk"
+          git log -1 --pretty=%B | grep -v -e '^Co-Authored-By' -e '^Claude-Session' > notes.txt
+
+      # كل نسخة تنحط بـ Releases برابط ثابت، والتطبيق يشوفها ويعرض تنبيه التحديث
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.v }}
+          name: هدف ${{ steps.ver.outputs.v }}
+          body_path: notes.txt
+          files: hadaf-${{ steps.ver.outputs.v }}.apk
+          make_latest: true
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
 
