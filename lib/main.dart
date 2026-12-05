@@ -52,7 +52,7 @@ const subBlue = Color(0xFF60A5FA);
 const lossRed = Color(0xFFB91C1C);
 
 const api = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const appVersion = '3.10.2';
+const appVersion = '3.11.0';
 
 // ----- أسماء الإحصائيات -----
 const statNames = {
@@ -1003,7 +1003,19 @@ class _AppState extends State<App> {
         textDirection: isEn ? TextDirection.ltr : TextDirection.rtl,
         child: MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(store.fontScale)),
-          child: child!,
+          child: kIsWeb && MediaQuery.of(context).size.width > 620
+              // بالموقع على شاشة كبيرة نعرض التطبيق بالنص بعرض مريح
+              ? ColoredBox(
+                  color: store.light ? Color(0xFFE7ECE9) : Color(0xFF000000),
+                  child: Center(
+                    child: Container(
+                      constraints: BoxConstraints(maxWidth: 520),
+                      decoration: BoxDecoration(boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .4), blurRadius: 30)]),
+                      child: MediaQuery(data: MediaQuery.of(context).copyWith(size: Size(520, MediaQuery.of(context).size.height)), child: child!),
+                    ),
+                  ),
+                )
+              : child!,
         ),
       ),
       home: Shell(),
@@ -1178,8 +1190,39 @@ String lastName(String n) {
   return p.length > 1 ? p.sublist(1).join(' ') : n;
 }
 
+// =====================================================================
+// الشبكة: بالتطبيق طلب مباشر، وبالموقع إذا المصدر يمنع المتصفح (CORS) نمر عبر وسيط
+// =====================================================================
+final _webBlocked = <String>{};
+const _webProxies = ['https://corsproxy.io/?url=', 'https://api.allorigins.win/raw?url='];
+
+Future<http.Response> netGet(String url, {Map<String, String>? headers, Duration timeout = const Duration(seconds: 20)}) async {
+  if (!kIsWeb) return http.get(Uri.parse(url), headers: headers).timeout(timeout);
+  // ويكيبيديا تسمح للمتصفح إذا ضفنا origin=*
+  if (url.contains('wikipedia.org/w/api.php') && !url.contains('origin=')) url = '$url&origin=*';
+  final host = Uri.parse(url).host;
+  if (!_webBlocked.contains(host)) {
+    try {
+      return await http.get(Uri.parse(url)).timeout(timeout);
+    } catch (_) {
+      _webBlocked.add(host);
+    }
+  }
+  Object? err;
+  for (final p in _webProxies) {
+    try {
+      final r = await http.get(Uri.parse(p + Uri.encodeComponent(url))).timeout(timeout);
+      if (r.statusCode == 200) return r;
+      err = Exception('HTTP ${r.statusCode}');
+    } catch (e) {
+      err = e;
+    }
+  }
+  throw err ?? Exception('network');
+}
+
 Future<dynamic> getJson(String url) async {
-  final r = await http.get(Uri.parse(url)).timeout(Duration(seconds: 20));
+  final r = await netGet(url);
   if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
   return jsonDecode(utf8.decode(r.bodyBytes));
 }
@@ -1932,7 +1975,7 @@ Widget logo(String? url, double size, {String fallback = '', Color? fbColor}) {
     child: Text(fallback, style: TextStyle(fontSize: size * .4, fontWeight: FontWeight.w500)),
   );
   if (url == null || url.isEmpty || url == 'null') return fb;
-  return Image.network(url, width: size, height: size, fit: BoxFit.contain, errorBuilder: (_, __, ___) => fb);
+  return Image.network(webHtmlElementStrategy: WebHtmlElementStrategy.fallback, url, width: size, height: size, fit: BoxFit.contain, errorBuilder: (_, __, ___) => fb);
 }
 
 Widget teamLogo(dynamic t, double size) {
@@ -6011,7 +6054,7 @@ DateTime? _rfc822(String x) {
 }
 
 Future<List<NewsItem>> fetchRss(List<String> src) async {
-  final r = await http.get(Uri.parse(src[3]), headers: {'User-Agent': 'Mozilla/5.0 (Android) Hadaf'}).timeout(Duration(seconds: 20));
+  final r = await netGet(src[3], headers: {'User-Agent': 'Mozilla/5.0 (Android) Hadaf'});
   if (r.statusCode != 200) return [];
   final body = utf8.decode(r.bodyBytes, allowMalformed: true);
   final out = <NewsItem>[];
@@ -6294,7 +6337,7 @@ class _NewsScreenState extends State<NewsScreen> {
         initialChildSize: .7,
         maxChildSize: .95,
         builder: (_, sc) => ListView(controller: sc, padding: EdgeInsets.all(18), children: [
-          if (a.img.isNotEmpty) ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.network(a.img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SizedBox())),
+          if (a.img.isNotEmpty) ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.network(webHtmlElementStrategy: WebHtmlElementStrategy.fallback, a.img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SizedBox())),
           SizedBox(height: 14),
           Text(a.title, textDirection: a.rtl ? TextDirection.rtl : TextDirection.ltr, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, height: 1.4)),
           SizedBox(height: 8),
@@ -6332,7 +6375,7 @@ class _NewsScreenState extends State<NewsScreen> {
           Stack(children: [
             AspectRatio(
               aspectRatio: 16 / 9,
-              child: a.img.isEmpty ? Container(color: headerBg) : Image.network(a.img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: headerBg)),
+              child: a.img.isEmpty ? Container(color: headerBg) : Image.network(webHtmlElementStrategy: WebHtmlElementStrategy.fallback, a.img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: headerBg)),
             ),
             PositionedDirectional(
               top: 10,
@@ -6374,7 +6417,7 @@ class _NewsScreenState extends State<NewsScreen> {
             child: SizedBox(
               width: 84,
               height: 64,
-              child: a.img.isEmpty ? Container(color: headerBg, child: Icon(Icons.article_outlined, color: mute)) : Image.network(a.img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: headerBg)),
+              child: a.img.isEmpty ? Container(color: headerBg, child: Icon(Icons.article_outlined, color: mute)) : Image.network(webHtmlElementStrategy: WebHtmlElementStrategy.fallback, a.img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: headerBg)),
             ),
           ),
           SizedBox(width: 12),
@@ -7276,7 +7319,7 @@ class _AltPhotoState extends State<AltPhoto> {
   Widget build(BuildContext context) {
     final u = url;
     if (u == null || u.isEmpty) return widget.fallback;
-    return Image.network(u, width: widget.size, height: widget.size, fit: BoxFit.cover, alignment: Alignment.topCenter, errorBuilder: (_, __, ___) => widget.fallback);
+    return Image.network(webHtmlElementStrategy: WebHtmlElementStrategy.fallback, u, width: widget.size, height: widget.size, fit: BoxFit.cover, alignment: Alignment.topCenter, errorBuilder: (_, __, ___) => widget.fallback);
   }
 }
 
@@ -7304,7 +7347,7 @@ Widget playerPhoto(dynamic athlete, double size, {String jersey = '', bool light
       width: size,
       height: size,
       color: light ? Color(0xFFDDE3DF) : chip2,
-      child: Image.network(u, key: ValueKey(u), width: size, height: size, fit: BoxFit.cover, alignment: Alignment.topCenter, errorBuilder: (_, __, ___) => alt),
+      child: Image.network(webHtmlElementStrategy: WebHtmlElementStrategy.fallback, u, key: ValueKey(u), width: size, height: size, fit: BoxFit.cover, alignment: Alignment.topCenter, errorBuilder: (_, __, ___) => alt),
     ),
   );
 }
@@ -7887,7 +7930,7 @@ class _TeamPageState extends StoreState<TeamPage> {
                 end: -4,
                 child: Container(
                   decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: card, width: 1.5)),
-                  child: ClipOval(child: Image.network(flag, width: 18, height: 18, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SizedBox())),
+                  child: ClipOval(child: Image.network(webHtmlElementStrategy: WebHtmlElementStrategy.fallback, flag, width: 18, height: 18, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SizedBox())),
                 ),
               ),
             if (injured)
@@ -8404,9 +8447,13 @@ String wikiClean(String x) {
 
 Future<String> wikiRaw(String title) async {
   for (var hop = 0; hop < 2; hop++) {
-    final r = await http
-        .get(Uri.parse('https://en.wikipedia.org/w/index.php?title=${Uri.encodeComponent(title.replaceAll(' ', '_'))}&action=raw'), headers: {'User-Agent': 'HadafApp/1.0 (football scores)'})
-        .timeout(Duration(seconds: 15));
+    if (kIsWeb) {
+      // بالموقع نستخدم واجهة ويكيبيديا اللي تسمح للمتصفح
+      final j = await getJson('https://en.wikipedia.org/w/api.php?action=parse&page=${Uri.encodeComponent(title)}&prop=wikitext&format=json&formatversion=2&redirects=1&origin=*');
+      return '${j['parse']?['wikitext'] ?? ''}';
+    }
+    final r = await netGet('https://en.wikipedia.org/w/index.php?title=${Uri.encodeComponent(title.replaceAll(' ', '_'))}&action=raw',
+        headers: {'User-Agent': 'HadafApp/1.0 (football scores)'}, timeout: Duration(seconds: 15));
     if (r.statusCode != 200) return '';
     final body = utf8.decode(r.bodyBytes);
     final red = RegExp(r'^#REDIRECT\s*\[\[([^\]|#]+)', caseSensitive: false).firstMatch(body.trimLeft());
@@ -9394,7 +9441,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     end: 0,
                     child: Container(
                       decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: store.bgColor, width: 2)),
-                      child: ClipOval(child: Image.network(v(a['flag']['href']), width: 26, height: 26, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SizedBox())),
+                      child: ClipOval(child: Image.network(webHtmlElementStrategy: WebHtmlElementStrategy.fallback, v(a['flag']['href']), width: 26, height: 26, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SizedBox())),
                     ),
                   ),
               ]),
@@ -9543,7 +9590,7 @@ class _PlayerPageState extends State<PlayerPage> {
             infoCell(nat, t('الجنسية', 'Nationality'),
                 top: v(a['flag']?['href']).isEmpty
                     ? Icon(Icons.flag_outlined, size: 44, color: mute)
-                    : ClipOval(child: Image.network(v(a['flag']['href']), width: 52, height: 52, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(Icons.flag_outlined, size: 44, color: mute)))),
+                    : ClipOval(child: Image.network(webHtmlElementStrategy: WebHtmlElementStrategy.fallback, v(a['flag']['href']), width: 52, height: 52, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(Icons.flag_outlined, size: 44, color: mute)))),
             VerticalDivider(width: 1, color: divider, indent: 16, endIndent: 16),
             Expanded(
               child: InkWell(
@@ -11831,7 +11878,7 @@ class _MatchPageState extends State<MatchPage> {
         height: 11,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(2), border: Border.all(color: Colors.white.withValues(alpha: .8))),
-        child: Image.network(f, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SizedBox()),
+        child: Image.network(webHtmlElementStrategy: WebHtmlElementStrategy.fallback, f, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SizedBox()),
       );
     }
     final x = lineInfo == 'age'
@@ -12211,7 +12258,7 @@ class _MatchPageState extends State<MatchPage> {
             height: 14,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(2), border: Border.all(color: Colors.white, width: 1.5), boxShadow: [BoxShadow(color: Color(0x80000000), blurRadius: 3)]),
-            child: Image.network(flag, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SizedBox()),
+            child: Image.network(webHtmlElementStrategy: WebHtmlElementStrategy.fallback, flag, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SizedBox()),
           )
         else if (info.isNotEmpty)
           Container(

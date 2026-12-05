@@ -1,0 +1,75 @@
+name: Deploy Website
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate web project files
+        run: |
+          flutter create --platforms=web --org com.livescores --project-name live_scores .
+          rm -rf test
+
+      - name: Site name, colours and icons
+        run: |
+          sed -i 's#<title>[^<]*</title>#<title>هدف - نتائج مباشرة</title>#' web/index.html
+          sed -i 's#content="A new Flutter project."#content="هدف: نتائج المباريات المباشرة، التشكيلات، الأخبار والانتقالات"#' web/index.html
+          sed -i 's#<html>#<html lang="ar" dir="rtl">#' web/index.html
+          python3 - <<'PY'
+          import json
+          p='web/manifest.json'
+          m=json.load(open(p))
+          m['name']='هدف - نتائج مباشرة'
+          m['short_name']='هدف'
+          m['description']='نتائج المباريات المباشرة'
+          m['background_color']='#060807'
+          m['theme_color']='#0B5D33'
+          json.dump(m,open(p,'w'),ensure_ascii=False,indent=2)
+          PY
+          sed -i 's#<meta name="apple-mobile-web-app-title" content="[^"]*">#<meta name="apple-mobile-web-app-title" content="هدف">#' web/index.html
+          sed -i 's#</head>#  <meta name="theme-color" content="\#0B5D33">\n  <style>body{background:\#060807}</style>\n</head>#' web/index.html
+          pip install -q --break-system-packages pillow || pip install -q pillow || true
+          python3 - <<'PY' || cp icon.png web/favicon.png
+          from PIL import Image
+          im=Image.open('icon.png').convert('RGBA')
+          for n,sz in [('icons/Icon-192.png',192),('icons/Icon-512.png',512),('icons/Icon-maskable-192.png',192),('icons/Icon-maskable-512.png',512),('favicon.png',32)]:
+              im.resize((sz,sz),Image.LANCZOS).save('web/'+n)
+          PY
+
+      - run: flutter pub get
+
+      - run: flutter build web --release --base-href /live-scores/
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

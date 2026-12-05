@@ -1,7 +1,7 @@
 name: live_scores
 description: هدف - نتائج مباريات مباشرة
 publish_to: 'none'
-version: 3.10.2+34
+version: 3.11.0+35
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
