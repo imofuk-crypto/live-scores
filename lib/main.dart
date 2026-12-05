@@ -53,7 +53,7 @@ const subBlue = Color(0xFF60A5FA);
 const lossRed = Color(0xFFB91C1C);
 
 const api = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const appVersion = '3.12.1';
+const appVersion = '3.13.0';
 
 // ----- أسماء الإحصائيات -----
 const statNames = {
@@ -2103,6 +2103,140 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
+// =====================================================================
+// التحديثات: التطبيق يشوف آخر نسخة بـ GitHub Releases ويعرض تنبيه التحديث
+// =====================================================================
+class Updater {
+  static const _api = 'https://api.github.com/repos/imofuk-crypto/live-scores/releases/latest';
+  static bool _shown = false;
+
+  // 3.12.1 → [3, 12, 1]
+  static List<int> _v(String s) => RegExp(r'\d+').allMatches(s).take(3).map((m) => int.parse(m.group(0)!)).toList();
+
+  static bool newer(String remote, String local) {
+    final a = _v(remote), b = _v(local);
+    for (var i = 0; i < 3; i++) {
+      final x = i < a.length ? a[i] : 0, y = i < b.length ? b[i] : 0;
+      if (x != y) return x > y;
+    }
+    return false;
+  }
+
+  // يرجع {version, notes, url} إذا أكو نسخة أحدث، وإلا null
+  static Future<Map<String, String>?> check() async {
+    final j = await getJson(_api);
+    final tag = '${j['tag_name'] ?? ''}';
+    if (tag.isEmpty || !newer(tag, appVersion)) return null;
+    var url = '';
+    for (final a in (j['assets'] as List? ?? [])) {
+      final n = '${a['name'] ?? ''}';
+      if (n.endsWith('.apk')) url = '${a['browser_download_url'] ?? ''}';
+    }
+    if (url.isEmpty) url = '${j['html_url'] ?? ''}';
+    final notes = '${j['body'] ?? ''}'
+        .split('\n')
+        .where((l) => l.trim().isNotEmpty && !l.startsWith('Co-Authored-By') && !l.startsWith('Claude-Session'))
+        .join('\n')
+        .trim();
+    return {'version': tag.replaceFirst(RegExp(r'^v'), ''), 'notes': notes, 'url': url};
+  }
+
+  // عند فتح التطبيق: مرة وحدة، وبهدوء إذا ماكو إنترنت
+  static Future<void> auto(BuildContext context) async {
+    if (kIsWeb || _shown) return;
+    _shown = true;
+    try {
+      final u = await check();
+      if (u == null || !context.mounted) return;
+      final p = await SharedPreferences.getInstance();
+      if (p.getString('skipUpdate') == u['version']) return;
+      if (context.mounted) show(context, u);
+    } catch (_) {}
+  }
+
+  // من الإعدادات: يبلغك حتى لو ماكو تحديث
+  static Future<void> manual(BuildContext context) async {
+    if (kIsWeb) {
+      toast(t('الموقع يتحدث تلقائياً دائماً ✓', 'The website always updates automatically ✓'));
+      return;
+    }
+    toast(t('دا أتأكد من التحديثات...', 'Checking for updates...'));
+    try {
+      final u = await check();
+      if (!context.mounted) return;
+      if (u == null) {
+        toast(t('عندك آخر نسخة ($appVersion) ✓', 'You have the latest version ($appVersion) ✓'));
+      } else {
+        show(context, u);
+      }
+    } catch (_) {
+      toast(t('ما كدرت أتأكد، شوف الإنترنت', 'Could not check, check your connection'));
+    }
+  }
+
+  static void show(BuildContext context, Map<String, String> u) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + MediaQuery.of(ctx).viewPadding.bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Center(child: Container(width: 40, height: 4, margin: EdgeInsets.only(bottom: 16), decoration: BoxDecoration(color: divider, borderRadius: BorderRadius.circular(2)))),
+          Center(
+            child: Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(color: green.withValues(alpha: .15), shape: BoxShape.circle),
+              child: Icon(Icons.system_update_rounded, color: greenL, size: 32),
+            ),
+          ),
+          SizedBox(height: 12),
+          Text(t('أكو نسخة جديدة', 'A new version is available'), textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          SizedBox(height: 4),
+          Text('$appVersion  ←  ${u['version']}', textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 13, color: mute)),
+          if ((u['notes'] ?? '').isNotEmpty) ...[
+            SizedBox(height: 14),
+            Container(
+              constraints: BoxConstraints(maxHeight: 180),
+              padding: EdgeInsets.all(12),
+              decoration: BoxDecoration(color: chip, borderRadius: BorderRadius.circular(12)),
+              child: SingleChildScrollView(child: Text(u['notes']!, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12.5, color: gray, height: 1.5))),
+            ),
+          ],
+          SizedBox(height: 10),
+          Text(t('ينزل الملف، وبعدها دوس "تثبيت". بياناتك تبقى مثل ما هي.', 'The file downloads, then tap "Install". Your data stays.'),
+              textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: mute)),
+          SizedBox(height: 14),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white, minimumSize: Size.fromHeight(48)),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              try {
+                await launchUrl(Uri.parse(u['url']!), mode: LaunchMode.externalApplication);
+              } catch (_) {
+                toast(t('ما كدرت أفتح رابط التحميل', 'Could not open the download link'));
+              }
+            },
+            icon: Icon(Icons.download_rounded),
+            label: Text(t('تحديث الآن', 'Update now')),
+          ),
+          SizedBox(height: 6),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final p = await SharedPreferences.getInstance();
+              await p.setString('skipUpdate', u['version']!);
+            },
+            child: Text(t('تخطي هذي النسخة', 'Skip this version'), style: TextStyle(color: mute)),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 class _ShellState extends State<Shell> {
   int? _tab;
   int get tab => _tab ?? store.startTab;
@@ -2111,6 +2245,10 @@ class _ShellState extends State<Shell> {
   void initState() {
     super.initState();
     store.addListener(_r);
+    // نتأكد من التحديثات بعد ما يفتح التطبيق بشوية
+    Future.delayed(Duration(seconds: 3), () {
+      if (mounted) Updater.auto(context);
+    });
   }
 
   void _r() {
@@ -2742,8 +2880,9 @@ class _SettingsPageState extends StoreState<SettingsPage> {
               // حول التطبيق
               label(t('حول التطبيق', 'About')),
               group([
+                settingsItem(Icons.system_update_rounded, t('التحقق من التحديثات', 'Check for updates'), appVersion, () => Updater.manual(context)),
                 settingsItem(Icons.share_outlined, t('مشاركة التطبيق', 'Share app'), '', () {
-                  Clipboard.setData(ClipboardData(text: '$repoUrl/actions'));
+                  Clipboard.setData(ClipboardData(text: '$repoUrl/releases/latest'));
                   toast(t('انتسخ رابط التطبيق، الصقه لأي شخص 👌', 'App link copied 👌'));
                 }),
                 settingsItem(Icons.privacy_tip_outlined, t('سياسة الخصوصية', 'Privacy policy'), '', () => open(TextPage(title: t('سياسة الخصوصية', 'Privacy policy'), body: privacyText()))),
@@ -6015,7 +6154,6 @@ const newsSources = <List<String>>[
   ['sky', 'Sky Sports', 'en', 'https://www.skysports.com/rss/12040'],
   ['guardian', 'The Guardian', 'en', 'https://www.theguardian.com/football/rss'],
   ['skyar', 'سكاي نيوز عربية', 'ar', 'https://www.skynewsarabia.com/rss/sport.xml'],
-  ['bbcar', 'بي بي سي عربي', 'ar', 'https://feeds.bbci.co.uk/arabic/sports/rss.xml'],
   // beIN ما عنده RSS شغال، فنجيب عناوينه عن طريق Google News
   ['bein', 'beIN SPORTS', 'ar', 'https://news.google.com/rss/search?q=site:beinsports.com/ar-mena&hl=ar&gl=SA&ceid=SA:ar'],
   // مواقع عربية موثوقة: نجيب عناوينها عن طريق Google News لأن أغلبها ما عنده RSS شغال
@@ -6219,7 +6357,7 @@ class _NewsScreenState extends State<NewsScreen> {
     }
     final general = kind == 'general';
     final base = general ? gnews : news;
-    final showNews = general || tab != 'tr', showTr = !general && tab != 'news';
+    final showNews = general || tab != 'tr', showTr = false; // الانتقالات بس بتبويبها الخاص
     final list = base.where((n) => src == 'all' || (src == 'ar' ? n.rtl : n.source == src)).toList();
     final top = list.isNotEmpty ? list.first : null;
     final srcNames = <String>{for (final n in base) n.source}.toList();

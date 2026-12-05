@@ -91,6 +91,8 @@ jobs:
         run: dart run flutter_launcher_icons
 
       - run: flutter build apk --release
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
 
       - uses: actions/upload-artifact@v4
         with:
