@@ -53,7 +53,7 @@ const subBlue = Color(0xFF60A5FA);
 const lossRed = Color(0xFFB91C1C);
 
 const api = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const appVersion = '3.12.0';
+const appVersion = '3.12.1';
 
 // ----- أسماء الإحصائيات -----
 const statNames = {
@@ -6334,9 +6334,11 @@ class _NewsScreenState extends State<NewsScreen> {
     ]);
   }
 
+  // الخبر ينفتح داخل التطبيق (متصفح مدمج) وترجع بزر الرجوع، بدل ما يطلعك لتطبيق ثاني
   Future<void> openUrl(String u) async {
     try {
-      await launchUrl(Uri.parse(u), mode: LaunchMode.externalApplication);
+      final ok = await launchUrl(Uri.parse(u), mode: kIsWeb ? LaunchMode.platformDefault : LaunchMode.inAppBrowserView);
+      if (!ok) await launchUrl(Uri.parse(u), mode: LaunchMode.inAppWebView);
     } catch (_) {
       toast(t('ما كدرت أفتح الرابط', 'Could not open the link'));
     }
@@ -6374,8 +6376,8 @@ class _NewsScreenState extends State<NewsScreen> {
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: green, foregroundColor: Colors.white, minimumSize: Size.fromHeight(46)),
               onPressed: () => openUrl(a.url),
-              icon: Icon(Icons.open_in_new, size: 18),
-              label: Text('${t('اقرأ الخبر كامل على', 'Read full story on')} ${a.source}'),
+              icon: Icon(Icons.article_outlined, size: 18),
+              label: Text('${t('اقرأ الخبر كامل', 'Read full story')} · ${a.source}'),
             ),
         ]),
       ),
